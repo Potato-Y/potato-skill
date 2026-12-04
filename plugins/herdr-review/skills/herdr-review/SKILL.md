@@ -40,7 +40,8 @@ several repos and it is unclear which one, ask.
 **Reviewers and skill.** Run `python "$S" config`. It returns `reviewers`, one
 entry per agent with `cli`, `model`, `effort`, `skill`, `skill_line` (what the
 prompt starts with), `cmd` (the launch command before the prompt), `label` and
-`terminal`. `source` says where they came from:
+`terminal`. `folder_trust` (`allow` or `ask`) says who answers a reviewer's
+folder trust dialog (section 3). `source` says where they came from:
 - the rule file `~/.claude/rules/herdr-review.md`, written by
   `/setup-herdr-review` after a passing self-test. Tell the user the list.
 - `defaults` when there is no rule file: codex newest `*-sol` at high, grok
@@ -52,15 +53,15 @@ When the user names reviewers for this run, they replace the list: use exactly
 those and only those ("opus만" means one reviewer). Rerun with one
 `--reviewer "<cli> <model> <effort>: <skill>"` per reviewer. Map a name to its
 CLI: `claude-*` and Claude family names (opus, sonnet, haiku, ...) → claude;
-`gpt-*` and OpenAI model names → codex; `grok-*` → grok. Use a model id the
-CLI lists (`grok models`, `~/.codex/models_cache.json`, claude aliases or
-full ids), never a guessed one. Effort: the user's, else the
+`gpt-*` and OpenAI model names → codex; `grok-*` → grok; `gemini-*` and
+Antigravity → agy. Use a model id the CLI lists (`grok models`, `agy models`,
+`~/.codex/models_cache.json`, claude aliases or full ids), never a guessed one. Effort: the user's, else the
 configured entry for that CLI, else the defaults above. Always pass effort
 explicitly: model defaults differ and silently change the comparison. `<skill>`
 is `provider` (the CLI's own review: claude `/code-review high`, codex
-`/review`, grok `/review --local`), a skill name such as `my-review` or
-`plugin:my-review` (claude runs `/<name>`, codex and grok are asked in words to
-use that skill), or a literal slash command or instruction. A one-off `--reviewer` is untested, so a failure
+`/review`, grok `/review --local`; agy has no review command and is asked in
+words), a skill name such as `my-review` or `plugin:my-review` (claude runs
+`/<name>`, the other CLIs are asked in words to use that skill), or a literal slash command or instruction. A one-off `--reviewer` is untested, so a failure
 there is not a broken config.
 
 Report every line in `errors` to the user and leave those reviewers out. If no
@@ -90,13 +91,19 @@ commands with `MSYS_NO_PATHCONV=1`: without it Git Bash rewrites an argument
 like `/review` into `C:/Program Files/Git/review`. `$HC_TERMINAL_ID` expands in
 your shell to your own address, which is where reports should go.
 
+On Linux and macOS, start `<cmd>` with `env PATH="$PATH"`. The hc core may run
+with a bare system PATH that lacks the user's install folders (for example
+`~/.local/bin`), so the CLI fails to start (`spawn_failed`) or the reviewer
+cannot find `hc` to report. Windows terminals already load the user's PATH, so
+leave it out there.
+
 One prompt per reviewer, starting with its `skill_line` (a slash command must
 come first to run as a command):
 
 ```sh
 P="<skill_line> Scope: the uncommitted changes in this worktree (git diff HEAD plus untracked files)<, focus: paths>. This is a disposable copy of <repo> at <base>. Read-only: do not edit, commit, push, post, or start other agents. Write the report to <reports>/<label>.md: for each finding give file:line, severity, what breaks with a concrete failure scenario, and the fix; end with a verdict and what you did not check. Then run: hc send $HC_TERMINAL_ID \"done <reports>/<label>.md\""
 
-MSYS_NO_PATHCONV=1 hc run --bg --name <terminal> --cwd "$WT" <cmd> "$P"
+MSYS_NO_PATHCONV=1 hc run --bg --name <terminal> --cwd "$WT" env PATH="$PATH" <cmd> "$P"
 ```
 
 For example `<cmd>` is `codex --no-daemon -m gpt-6.2-sol -c model_reasoning_effort=high`.
@@ -109,7 +116,7 @@ that way arrives as plain text and does not run.
 
 **A command that opens a menu** (the entry has `picker`, or the test shows a
 menu waiting for input). Launch without the prompt
-(`hc run --bg --name <terminal> --cwd "$WT" <cmd>`) and handle startup screens
+(`hc run --bg --name <terminal> --cwd "$WT" env PATH="$PATH" <cmd>`) and handle startup screens
 until the prompt is idle. Type the command one key per character, for example
 `MSYS_NO_PATHCONV=1 hc keys <t> / r e v i e w enter` (`hc keys --help` names
 other keys, such as the one for a space). Read the menu
@@ -124,13 +131,24 @@ file and send `done`. Only ask the user when no option matches the request.
 
 Check each launch after about 20 seconds (`hc get <t>`, `hc read <t> --lines 0`)
 and handle startup screens:
-- **Folder trust dialog** (any CLI): auto mode refuses to let you answer these,
-  and that is correct, because trusting a folder is the user's call. Show the
-  user the exact keys to send themselves, for example
-  `! hc keys <t> down enter` (claude), `! hc keys <t> y` (grok) or
-  `! hc keys <t> enter` (codex), and continue after they confirm. Trust sticks
-  to the fixed worktree path (claude) or the repo root (codex, grok), so this
-  is usually a one-time step per repo.
+- **Folder trust dialog** (any CLI): trusting a folder is the user's call, so
+  check `folder_trust` from `config`. Answer the dialog only for a reviewer
+  terminal you launched in this run, and only when its screen names the review
+  worktree or the repo root it belongs to:
+  - `allow`: the user agreed in `/setup-herdr-review` that you answer it
+    yourself. Read the dialog and choose its trust option, for example
+    `hc keys <t> down enter` (claude), `hc keys <t> y` (grok) or
+    `hc keys <t> enter` (codex, agy). Go by the label on screen, then read again to
+    confirm it moved on. If the permission system refuses the command, fall
+    back to `ask`.
+  - `ask`: show the user the exact keys to send themselves, for example
+    `! hc keys <t> down enter`, continue after they confirm, and mention once
+    that `/setup-herdr-review` can save consent so you answer it yourself.
+
+  Trust sticks to the repo root (claude, codex, grok) or the fixed worktree
+  path (agy), so this is usually a one-time step per repo. Claude's dialog says
+  so: trusting the worktree trusts the whole repository it belongs to,
+  including anything added there later.
 - **Codex "Hooks need review"** (after trusting a folder): `hc keys <t> esc`
   continues without trusting the hooks. Trusting them is the user's call.
 - **Codex update notice**: `hc keys <t> esc` skips it.

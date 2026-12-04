@@ -7,7 +7,8 @@ argument-hint: "[reviewers: e.g. 'opus /code-review, grok provider'] | reset"
 # Setup herdr-review
 
 Writes `~/.claude/rules/herdr-review.md`: one reviewer per line, in the form
-`<cli> <model> <effort>: <skill>`. `/herdr-review` reads it through its script,
+`<cli> <model> <effort>: <skill>`, plus a `folder-trust` line with the user's
+consent for folder trust dialogs. `/herdr-review` reads it through its script,
 so a change applies to the next run. Claude Code also loads it into new
 sessions, which is why the file says it is only for `/herdr-review`.
 
@@ -28,7 +29,7 @@ Read those sections before the test.
 
 Run `python "$S" config` and `python "$S" detect`. `config.source` is the rule
 file when one exists, else `defaults`. Show the user the current reviewer list
-in the line format. Available models: `detect`, `grok models`, the slugs in
+in the line format. Available models: `detect`, `grok models`, `agy models`, the slugs in
 `~/.codex/models_cache.json`, and for claude the aliases
 opus/sonnet/haiku/fable or the full ids in `~/.claude/settings.json`.
 
@@ -49,7 +50,21 @@ question:
    review skill, or a slash command or instruction. Any omitted part takes
    its default.
 
-If the user picks option 2 without typing anything, ask for the list in plain
+In the same AskUserQuestion call (or alone, when the argument named the
+reviewers), ask a second question about folder trust. Reviewer CLIs ask
+whether to trust a new folder the first time they open the review worktree,
+and trusting a folder is the user's call. Offer exactly two options, marking
+the one that matches the current `config.folder_trust`:
+1. **Approve automatically** (`allow`): the session that runs `/herdr-review`
+   answers the trust dialog itself, only for the reviewer terminals it
+   launched on the review worktree. The description says that most CLIs
+   (claude among them) then trust the whole repository the worktree belongs
+   to, and that a trusted folder lets the CLI load the repo's project
+   settings, so a change under review that edits them reaches the reviewer.
+2. **Ask me each time** (`ask`): the session shows the keys and the user
+   sends them.
+
+If the user picks **Custom setup** without typing anything, ask for the list in plain
 text with the same guide. Free text, from either path, is a draft: turn each
 reviewer into a line as below, and leave validation to the `config` check and
 the self-test.
@@ -58,11 +73,12 @@ Turn each reviewer into a line:
 - **cli** and **model**: map names as in `$H/SKILL.md` section 1, to a model
   id the CLI lists. For example "opus5.5" means `claude-opus-5-5`, and
   "grok 4.7" means `grok-4.7`.
-- **effort**: the user's, else codex `high`, grok `medium`, claude `high`.
+- **effort**: the user's, else codex `high`, grok `medium`, claude `high`,
+  agy `high`.
 - **skill**: `provider` for the CLI's own review, also when none is given. A skill the user installed
   is written as its bare name, without a slash, even when typed with one
   (`/my-review` → `my-review`, a plugin skill as `plugin:my-review`), because
-  only claude runs skills as slash commands and the script asks codex and grok
+  only claude runs skills as slash commands and the script asks the other CLIs
   in words. Anything else, a built-in slash command or an instruction, stays as
   typed.
 
@@ -95,6 +111,8 @@ with this added at the end:
 
 Handle startup screens the way section 3 describes. A folder trust dialog
 usually appears only on the first test, because the self-test paths are fixed.
+Answer it by the folder trust choice from step 2, not by the saved file: the
+user's answer in this session is the consent.
 Wait as in section 4, for at most two `hc wait` rounds (about 10 minutes).
 
 Grade each reviewer:
@@ -121,11 +139,14 @@ and the reason for each failure. Write only lines that passed:
 - none passed: write nothing, and keep the old file.
 
 Save each line in the form `config` returned (codex `/review` is saved as
-`provider`). Overwrite the whole file so reruns stay idempotent:
+`provider`), and the folder trust choice from step 2 as `folder-trust: allow`
+or `folder-trust: ask`. Overwrite the whole file so reruns stay idempotent:
 
 ```
 # herdr-review reviewers. Used only by /herdr-review; ignore this file otherwise.
 # Written by /setup-herdr-review on <YYYY-MM-DD>; every line passed a self-test review.
+# folder-trust: allow means the user agreed on <YYYY-MM-DD> that /herdr-review answers folder trust dialogs of its own reviewer terminals on the review worktree; ask means the user answers them.
+folder-trust: allow
 # One reviewer per line: <cli> <model> <effort>: <skill>
 # skill: provider (the CLI's own review), a skill name (my-review, plugin:my-review), or a literal slash command or instruction.
 claude claude-opus-5-5 high: /code-review high
@@ -133,6 +154,6 @@ grok grok-4.7 medium: my-review
 ```
 
 Then run `python "$S" config` and confirm that `source` is the rule file and
-the reviewers match. Tell the user it was saved, that the next
+the reviewers and `folder_trust` match. Tell the user it was saved, that the next
 `/herdr-review` uses it, and that rerunning this skill changes it or
 `/setup-herdr-review reset` returns to the defaults.

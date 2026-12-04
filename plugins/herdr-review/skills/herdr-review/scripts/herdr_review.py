@@ -37,8 +37,12 @@ SECRET_GLOBS = [
 # Written by /setup-herdr-review. One reviewer per line: "<cli> <model> <effort>: <skill>".
 RULE_FILE = os.path.join(HOME, ".claude", "rules", "herdr-review.md")
 RULE_LINE = re.compile(r"(\w+)\s+(\S+)\s+(\S+)\s*:\s*(.+)")
+# "allow": the user agreed in /setup-herdr-review that the session answers reviewer folder-trust dialogs itself.
+FOLDER_TRUST = re.compile(r"folder-trust\s*:\s*(allow|ask)")
 # Each CLI's own review command, used for the skill value "provider".
-PROVIDER_REVIEW = {"claude": "/code-review high", "codex": "/review", "grok": "/review --local"}
+# agy (Antigravity) has no review command, so it is asked in words.
+PROVIDER_REVIEW = {"claude": "/code-review high", "codex": "/review", "grok": "/review --local",
+                   "agy": "Review the code changes for bugs."}
 SKILL_NAME = re.compile(r"[\w.-]+(:[\w.-]+)?")  # "my-review" or "plugin:my-review"
 
 
@@ -104,7 +108,8 @@ def reviewer(cli, model, effort, skill):
     q = shlex.quote
     cmd = {"claude": f"claude --model {q(model)} --effort {q(effort)}",
            "codex": f"codex --no-daemon -m {q(model)} -c model_reasoning_effort={q(effort)}",
-           "grok": f"grok -m {q(model)} --reasoning-effort {q(effort)}"}[cli]
+           "grok": f"grok -m {q(model)} --reasoning-effort {q(effort)}",
+           "agy": f"agy --model {q(model)} --effort {q(effort)} -i"}[cli]  # agy takes an interactive prompt only after -i
     out = {"cli": cli, "model": model, "effort": effort, "skill": key, "skill_line": line, "cmd": cmd}
     if (cli, line) == ("codex", "/review"):
         out["picker"] = "Review uncommitted changes"  # the preset to choose on its menu
@@ -112,18 +117,21 @@ def reviewer(cli, model, effort, skill):
 
 
 def config(args):
+    rule = open(RULE_FILE, encoding="utf-8").read().splitlines() if os.path.exists(RULE_FILE) else []
+    # read from the rule file even when --reviewer overrides its reviewers
+    trust = next((m.group(1) for m in map(FOLDER_TRUST.fullmatch, map(str.strip, rule)) if m), "ask")
     lines, source = args.reviewer, "arguments"
-    if not lines and os.path.exists(RULE_FILE):
-        lines, source = open(RULE_FILE, encoding="utf-8").read().splitlines(), RULE_FILE
+    if not lines and rule:
+        lines, source = rule, RULE_FILE
     out, errors = [], []
     if lines:
         for raw in lines:
             s = raw.strip()
-            if not s or s.startswith("#"):
+            if not s or s.startswith("#") or FOLDER_TRUST.fullmatch(s):
                 continue
             m = RULE_LINE.fullmatch(s)
-            if not m or m.group(1) not in ("claude", "codex", "grok"):
-                errors.append(f"not '<claude|codex|grok> <model> <effort>: <skill>': {s}")
+            if not m or m.group(1) not in PROVIDER_REVIEW:
+                errors.append(f"not '<{'|'.join(PROVIDER_REVIEW)}> <model> <effort>: <skill>': {s}")
                 continue
             out.append(reviewer(*m.groups()))
     else:
@@ -140,8 +148,8 @@ def config(args):
         seen[label] = seen.get(label, 0) + 1
         r["label"] = label if seen[label] == 1 else f"{label}-{seen[label]}"
         r["terminal"] = "rv-" + re.sub(r"[^A-Za-z0-9-]", "-", r["label"])
-    print(json.dumps({"source": source.replace("\\", "/"), "reviewers": out, "errors": errors},
-                     ensure_ascii=False))
+    print(json.dumps({"source": source.replace("\\", "/"), "folder_trust": trust,
+                      "reviewers": out, "errors": errors}, ensure_ascii=False))
 
 
 def selftest(_args):
@@ -156,7 +164,7 @@ def selftest(_args):
     git(repo, "init", "-q")
     git(repo, "add", "items.py")
     git(repo, "-c", "user.name=herdr-review", "-c", "user.email=herdr-review@localhost",
-        "commit", "-q", "-m", "add last_item")
+        "commit", "-q", "--no-verify", "-m", "add last_item")  # the user's commit hooks do not apply here
     with open(src, "w", encoding="utf-8", newline="\n") as f:
         f.write('def last_item(items):\n    """Return the last element of a non-empty list."""\n'
                 '    return items[len(items)]\n')

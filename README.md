@@ -44,7 +44,8 @@ enabled = true
 ## herdr-review 사용 전 준비
 
 - herdr-core의 `hc` CLI가 설치되어 있어야 합니다.
-- 먼저 `setup-herdr-review`로 리뷰에 사용할 모델과 리뷰 스킬을 설정합니다. 설정은 `~/.claude/rules/herdr-review.md`에 저장됩니다.
+- 먼저 `setup-herdr-review`로 리뷰에 사용할 툴, 모델, effort, 리뷰 스킬을 정하고, 각 툴의 실행 방법을 확인합니다. 설정은 `~/.claude/rules/herdr-review.md`에 저장됩니다.
+- 리뷰어로 쓰는 툴은 claude, codex, grok에 한정되지 않습니다. 터미널에서 대화형으로 실행되는 CLI 에이전트라면 어떤 툴이든 사용할 수 있습니다.
 
 ## 저장소 구조
 

@@ -2,8 +2,8 @@
 """Helpers for the herdr-review skill.
 
   detect                          latest models per provider
-  config [--reviewer LINE ...]    the reviewers to run: --reviewer lines, else the
-                                  rule file written by /setup-herdr-review, else defaults
+  config [--reviewer LINE ...]    the reviewers to run and how to launch each: --reviewer lines,
+                                  else the rule file written by /setup-herdr-review, else defaults
   selftest                        build a tiny repo with one planted bug, for setup tests
   prepare --repo R [--base B --head H] [--exclude GLOB ...]
                                   build a disposable review worktree whose
@@ -34,16 +34,13 @@ SECRET_GLOBS = [
     "id_rsa*", "id_ed25519*", "id_ecdsa*", "*secret*", "*credential*", ".npmrc", ".pypirc",
 ]
 
-# Written by /setup-herdr-review. One reviewer per line: "<cli> <model> <effort>: <skill>".
+# Written by /setup-herdr-review. One reviewer per line, "<tool> <model> <effort>: <prompt start>",
+# followed by "run: <launch command>" and, for a command that opens a menu, "picker: <option>".
 RULE_FILE = os.path.join(HOME, ".claude", "rules", "herdr-review.md")
-RULE_LINE = re.compile(r"(\w+)\s+(\S+)\s+(\S+)\s*:\s*(.+)")
+RULE_LINE = re.compile(r"(\S+)\s+(\S+)\s+(\S+)\s*:\s*(.+)")
+ATTR_LINE = re.compile(r"(run|picker)\s*:\s*(.+)")
 # "allow": the user agreed in /setup-herdr-review that the session answers reviewer folder-trust dialogs itself.
 FOLDER_TRUST = re.compile(r"folder-trust\s*:\s*(allow|ask)")
-# Each CLI's own review command, used for the skill value "provider".
-# agy (Antigravity) has no review command, so it is asked in words.
-PROVIDER_REVIEW = {"claude": "/code-review high", "codex": "/review", "grok": "/review --local",
-                   "agy": "Review the code changes for bugs."}
-SKILL_NAME = re.compile(r"[\w.-]+(:[\w.-]+)?")  # "my-review" or "plugin:my-review"
 
 
 def git(repo, *args, text=True, check=True):
@@ -94,25 +91,46 @@ def detect_info():
     return out
 
 
-def reviewer(cli, model, effort, skill):
-    """One reviewer entry: what to launch and what its prompt starts with."""
-    key = skill
-    if cli == "codex" and key.split()[0] == "/review":
-        key = "provider"
-    if key == "provider":
-        line = PROVIDER_REVIEW[cli]
-    elif SKILL_NAME.fullmatch(key):  # a skill by name: claude runs it as a command, others are asked in words
-        line = f"/{key}" if cli == "claude" else f"Use your {key} skill."
-    else:  # a slash command or instruction, sent as typed
-        line = key
-    q = shlex.quote
-    cmd = {"claude": f"claude --model {q(model)} --effort {q(effort)}",
-           "codex": f"codex --no-daemon -m {q(model)} -c model_reasoning_effort={q(effort)}",
-           "grok": f"grok -m {q(model)} --reasoning-effort {q(effort)}",
-           "agy": f"agy --model {q(model)} --effort {q(effort)} -i"}[cli]  # agy takes an interactive prompt only after -i
-    out = {"cli": cli, "model": model, "effort": effort, "skill": key, "skill_line": line, "cmd": cmd}
-    if (cli, line) == ("codex", "/review"):
-        out["picker"] = "Review uncommitted changes"  # the preset to choose on its menu
+def default_lines(errors):
+    """Rule lines for the reviewers used when there is no rule file: each CLI's own review."""
+    d, q, lines = detect_info(), shlex.quote, []
+    for cli, model, effort, line, run, picker in (
+            ("codex", d["codex"], "high", "/review",
+             "codex --no-daemon -m {m} -c model_reasoning_effort={e}", "Review uncommitted changes"),
+            ("grok", d["grok"], "medium", "/review --local", "grok -m {m} --reasoning-effort {e}", None),
+            ("claude", d["claude"], "high", "/code-review high", "claude --model {m} --effort {e}", None)):
+        if not model:
+            errors.append(f"{cli}: no model detected; name one")
+            continue
+        lines += [f"{cli} {model} {effort}: {line}", "run: " + run.format(m=q(model), e=q(effort))]
+        if picker:
+            lines.append(f"picker: {picker}")
+    return lines
+
+
+def parse(lines, errors):
+    """Reviewer entries from rule lines; run:/picker: lines belong to the reviewer line above them."""
+    out = []
+    for raw in lines:
+        s = raw.strip()
+        if not s or s.startswith("#") or FOLDER_TRUST.fullmatch(s):
+            continue
+        a = ATTR_LINE.fullmatch(s)
+        if a:
+            if not out:
+                errors.append(f"'{a.group(1)}:' line before any reviewer line: {s}")
+            else:
+                out[-1]["cmd" if a.group(1) == "run" else "picker"] = a.group(2).strip()
+            continue
+        m = RULE_LINE.fullmatch(s)
+        if not m:
+            errors.append(f"not '<tool> <model> <effort>: <prompt start>': {s}")
+            continue
+        cli, model, effort, line = m.groups()
+        out.append({"cli": cli, "model": model, "effort": effort, "skill_line": line.strip()})
+    for r in [r for r in out if "cmd" not in r]:
+        errors.append(f"{r['cli']} {r['model']}: no 'run: <launch command>' line; rerun /setup-herdr-review")
+        out.remove(r)
     return out
 
 
@@ -120,31 +138,16 @@ def config(args):
     rule = open(RULE_FILE, encoding="utf-8").read().splitlines() if os.path.exists(RULE_FILE) else []
     # read from the rule file even when --reviewer overrides its reviewers
     trust = next((m.group(1) for m in map(FOLDER_TRUST.fullmatch, map(str.strip, rule)) if m), "ask")
-    lines, source = args.reviewer, "arguments"
+    lines, source, errors = args.reviewer, "arguments", []
     if not lines and rule:
         lines, source = rule, RULE_FILE
-    out, errors = [], []
-    if lines:
-        for raw in lines:
-            s = raw.strip()
-            if not s or s.startswith("#") or FOLDER_TRUST.fullmatch(s):
-                continue
-            m = RULE_LINE.fullmatch(s)
-            if not m or m.group(1) not in PROVIDER_REVIEW:
-                errors.append(f"not '<{'|'.join(PROVIDER_REVIEW)}> <model> <effort>: <skill>': {s}")
-                continue
-            out.append(reviewer(*m.groups()))
-    else:
-        source, d = "defaults", detect_info()
-        for cli, model, effort in (("codex", d["codex"], "high"), ("grok", d["grok"], "medium"),
-                                   ("claude", "opus", "high")):
-            if model:
-                out.append(reviewer(cli, model, effort, "provider"))
-            else:
-                errors.append(f"{cli}: no model detected; name one")
+    if not lines:
+        lines, source = default_lines(errors), "defaults"
+    out = parse(lines, errors)
     seen = {}
     for r in out:
-        label = f"{r['cli']}-{r['model']}"
+        # a model id may hold "/" (provider/model), and the label names the report file
+        label = re.sub(r"[^A-Za-z0-9.-]", "-", f"{r['cli']}-{r['model']}")
         seen[label] = seen.get(label, 0) + 1
         r["label"] = label if seen[label] == 1 else f"{label}-{seen[label]}"
         r["terminal"] = "rv-" + re.sub(r"[^A-Za-z0-9-]", "-", r["label"])
@@ -248,7 +251,8 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("detect")
     sub.add_parser("config").add_argument(
-        "--reviewer", action="append", default=[], help="'<cli> <model> <effort>: <skill>', overrides the rule file")
+        "--reviewer", action="append", default=[], help="'<tool> <model> <effort>: <prompt start>' then 'run: <launch command>' "
+                    "(and 'picker: <option>' if needed); overrides the rule file")
     sub.add_parser("selftest")
     p = sub.add_parser("prepare")
     p.add_argument("--repo", required=True)

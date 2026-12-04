@@ -38,10 +38,11 @@ The repo is the git repo the user is working in. If the working directory holds
 several repos and it is unclear which one, ask.
 
 **Reviewers and skill.** Run `python "$S" config`. It returns `reviewers`, one
-entry per agent with `cli`, `model`, `effort`, `skill`, `skill_line` (what the
-prompt starts with), `cmd` (the launch command before the prompt), `label` and
-`terminal`. `folder_trust` (`allow` or `ask`) says who answers a reviewer's
-folder trust dialog (section 3). `source` says where they came from:
+entry per agent with `cli` (the tool, any CLI agent), `model`, `effort`,
+`skill_line` (what the prompt starts with), `cmd` (the launch command before
+the prompt), `picker` (only for a command that opens a menu: the option to
+choose), `label` and `terminal`. `folder_trust` (`allow` or `ask`) says who
+answers a reviewer's folder trust dialog (section 3). `source` says where they came from:
 - the rule file `~/.claude/rules/herdr-review.md`, written by
   `/setup-herdr-review` after a passing self-test. Tell the user the list.
 - `defaults` when there is no rule file: codex newest `*-sol` at high, grok
@@ -50,19 +51,19 @@ folder trust dialog (section 3). `source` says where they came from:
   tested list.
 
 When the user names reviewers for this run, they replace the list: use exactly
-those and only those ("opus만" means one reviewer). Rerun with one
-`--reviewer "<cli> <model> <effort>: <skill>"` per reviewer. Map a name to its
-CLI: `claude-*` and Claude family names (opus, sonnet, haiku, ...) → claude;
-`gpt-*` and OpenAI model names → codex; `grok-*` → grok; `gemini-*` and
-Antigravity → agy. Use a model id the CLI lists (`grok models`, `agy models`,
-`~/.codex/models_cache.json`, claude aliases or full ids), never a guessed one. Effort: the user's, else the
-configured entry for that CLI, else the defaults above. Always pass effort
-explicitly: model defaults differ and silently change the comparison. `<skill>`
-is `provider` (the CLI's own review: claude `/code-review high`, codex
-`/review`, grok `/review --local`; agy has no review command and is asked in
-words), a skill name such as `my-review` or `plugin:my-review` (claude runs
-`/<name>`, the other CLIs are asked in words to use that skill), or a literal slash command or instruction. A one-off `--reviewer` is untested, so a failure
-there is not a broken config.
+those and only those ("opus만" means one reviewer). Settle each one's tool,
+model, effort and skill as `/setup-herdr-review` step 2a does, with a model id
+the tool lists, never a guessed one. Effort: the user's, else the configured
+entry for that tool, else the defaults above. Always pass effort explicitly:
+model defaults differ and silently change the comparison. When `config` (the
+rule file or the defaults) has an entry for the same tool, reuse its `cmd` and
+`skill_line` and change only the model and effort in them (and the prompt start
+when the user named another skill). Otherwise find the launch command and
+prompt start as `/setup-herdr-review` step 2b does. Rerun `config` with
+`--reviewer "<tool> <model> <effort>: <prompt start>" --reviewer "run: <cmd>"`
+per reviewer, plus `--reviewer "picker: <option>"` when its command opens a
+menu. A one-off `--reviewer` is untested, so a failure there is not a broken
+config.
 
 Report every line in `errors` to the user and leave those reviewers out. If no
 reviewer is left, stop.
@@ -114,7 +115,7 @@ Only the first prompt of `hc run` and keys typed with `hc keys` arrive as
 typed. `hc send` wraps text in `<hc from=...>` tags, so a slash command sent
 that way arrives as plain text and does not run.
 
-**A command that opens a menu** (the entry has `picker`, or the test shows a
+**A command that opens a menu** (the entry has `picker`, or the screen shows a
 menu waiting for input). Launch without the prompt
 (`hc run --bg --name <terminal> --cwd "$WT" env PATH="$PATH" <cmd>`) and handle startup screens
 until the prompt is idle. Type the command one key per character, for example
@@ -136,9 +137,10 @@ and handle startup screens:
   terminal you launched in this run, and only when its screen names the review
   worktree or the repo root it belongs to:
   - `allow`: the user agreed in `/setup-herdr-review` that you answer it
-    yourself. Read the dialog and choose its trust option, for example
+    yourself. Read the dialog and choose its trust option by the label on
+    screen, for example
     `hc keys <t> down enter` (claude), `hc keys <t> y` (grok) or
-    `hc keys <t> enter` (codex, agy). Go by the label on screen, then read again to
+    `hc keys <t> enter` (codex, agy); other tools differ. Read again to
     confirm it moved on. If the permission system refuses the command, fall
     back to `ask`.
   - `ask`: show the user the exact keys to send themselves, for example

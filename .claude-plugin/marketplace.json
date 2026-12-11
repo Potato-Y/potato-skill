@@ -11,6 +11,11 @@
       "name": "herdr-review",
       "source": "./plugins/herdr-review",
       "description": "Multi-model code review through herdr, with a setup skill to configure reviewers."
+    },
+    {
+      "name": "multi-review",
+      "source": "./plugins/multi-review",
+      "description": "Multi-model code review that launches each reviewer the way the current environment allows (terminal manager, headless CLI or subagent), with a setup skill to configure and test reviewers."
     }
   ]
 }

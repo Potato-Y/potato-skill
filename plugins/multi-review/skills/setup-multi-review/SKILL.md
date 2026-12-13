@@ -1,6 +1,7 @@
 ---
 name: setup-multi-review
-description: Configure which reviewers /multi-review runs, each as any tool, model and effort plus how to make it review (for example claude opus with /code-review, grok with its own /review, or another CLI with an installed review skill) and every way to launch it - in a terminal manager such as herdr, as a headless CLI, or as a host subagent - then prove each way works with a short real review of a planted bug and save only what passed. Use for /setup-multi-review, "configure multi-review", "change the multi-review reviewers/models/skills", or resetting multi-review to its defaults.
+description: Configure which reviewers /multi-review runs, each as any tool, model and effort plus how to make it review (for example claude opus with /code-review, grok with its own /review, or another CLI with an installed review skill) and every way to launch it - in a terminal manager such as herdr, as a headless CLI, or as a host subagent - then prove each way works with a short real review of a planted bug and save only what passed. Use only when the user invokes it.
+disable-model-invocation: true
 argument-hint: "[reviewers: e.g. 'opus 5.5 medium /code-review, grok provider, opencode sonnet'] | reset"
 ---
 

@@ -1,6 +1,7 @@
 ---
 name: setup-herdr-review
-description: Configure which reviewers /herdr-review runs, each as any tool, model and effort plus how to launch it and make it review (for example claude opus with /code-review, grok with its own /review, or another CLI with an installed review skill), prove each choice works with a short real hc review of a planted bug, and save only what passed. Use for /setup-herdr-review, "configure herdr-review", "change the herdr-review reviewers/models/skills", or resetting herdr-review to its defaults.
+description: Configure which reviewers /herdr-review runs, each as any tool, model and effort plus how to launch it and make it review (for example claude opus with /code-review, grok with its own /review, or another CLI with an installed review skill), prove each choice works with a short real hc review of a planted bug, and save only what passed. Use only when the user invokes it.
+disable-model-invocation: true
 argument-hint: "[reviewers: e.g. 'opus 5.5 medium /code-review, grok provider, opencode sonnet'] | reset"
 ---
 

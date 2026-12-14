@@ -1,0 +1,490 @@
+#!/usr/bin/env python3
+"""Assemble a simple-doc HTML page from a content fragment and a layout preset.
+
+The fragment holds <section>/<h2>-<h4> structure and
+<script type="text/openui-lang"> blocks. This script adds heading ids, builds
+the table of contents, inlines the shared CSS and shell script, links the
+pinned OpenUI bundle and writes one self-contained .html file.
+
+Run with --self-test to check the script itself.
+"""
+import argparse
+import datetime
+import html
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+LAYOUTS = ("doc", "sections", "tabs", "multi")
+
+# Pinned OpenUI browser bundle (react-lang 1.2, react-ui 0.20.0). The
+# integrity hashes make the browser refuse a changed file on the CDN.
+OPENUI_BASE = "https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@0.2.4/dist/"
+OPENUI_JS = (OPENUI_BASE + "openui-bundle.min.js",
+             "sha384-YVAK1qg3zWvwq9Xeld3u4azPJKA9WNCwJ9Eh8h/jkoOpfTTHZlcEXQ5aKgnvX5gu")
+OPENUI_CSS = (OPENUI_BASE + "openui-styles.css",
+              "sha384-yf4Z0I2dFT5fOYebCSGTJ5MqbAT7o21aaaJx/VyrSgyxaPKh/SSvR4IlGXFlu7J7")
+
+LABELS = {
+    "ko": {"toc": "목차", "skip": "본문으로 건너뛰기", "top": "맨 위로", "prev": "이전", "next": "다음",
+           "files": "문서 목록",
+           "offline": "본문을 표시하려면 인터넷 연결이 필요합니다. 아래는 본문의 원본입니다."},
+    "en": {"toc": "Contents", "skip": "Skip to content", "top": "Back to top", "prev": "Previous", "next": "Next",
+           "files": "Documents",
+           "offline": "The body needs an internet connection to display. Its source is shown below."},
+}
+
+SCRIPT_RE = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.S | re.I)
+# A tab section (<section data-tab="label">) or an h2-h4 heading, in document order.
+OUTLINE_RE = re.compile(
+    r'<section\b(?P<ta>[^>]*?)\bdata-tab\s*=\s*"(?P<tl>[^"]*)"(?P<tb>[^>]*)>'
+    r"|<h(?P<lv>[2-4])\b(?P<ha>[^>]*)>(?P<hi>.*?)</h(?P=lv)\s*>", re.S | re.I)
+ID_RE = re.compile(r"""\bid\s*=\s*["']([^"']+)["']""", re.I)
+
+
+# Components of openuiChatLibrary in react-ui 0.20.0 (see references/openui-lang.md).
+DOC_COMPONENTS = {
+    "Card", "CardHeader", "InlineHeader", "TextContent", "MarkDownRenderer", "Callout", "TextCallout",
+    "CodeBlock", "Separator", "Table", "Col", "EntityList", "Steps", "StepsItem", "ListBlock", "ListItem",
+    "TagBlock", "BarChart", "HorizontalBarChart", "LineChart", "AreaChart", "RadarChart", "Series",
+    "PieChart", "RadialChart", "SingleStackedBarChart", "Tabs", "TabItem", "Accordion", "AccordionItem",
+    "ImageBlock",
+}
+# They exist, but need a chat backend or hide content behind interaction on a shared page.
+AVOID_COMPONENTS = {
+    "Form", "FormControl", "Label", "Input", "TextArea", "Select", "SelectItem", "DatePicker", "Slider",
+    "CheckBoxGroup", "CheckBoxItem", "RadioGroup", "RadioItem", "SwitchGroup", "SwitchItem", "Chips",
+    "ChipItem", "OptionCards", "OptionCard", "Button", "Buttons", "IconButton", "Icon", "FollowUpBlock",
+    "FollowUpItem", "EditableTable", "Carousel", "SectionBlock", "SectionItem", "Image", "ImageGallery",
+    "Tag", "Slice", "ScatterChart", "ScatterSeries", "Point", "Text", "BoldText", "IconText", "ImageText",
+    "ImageTextLarge", "MetricIndicatorInline", "MetricIndicatorWithStrikethrough", "SnippetCardBlock",
+    "SnippetCardItem", "OverviewCardBlock", "OverviewCardItem", "ContextCardBlock", "ContextCardItem",
+    "CompositeCardBlock", "CompositeCardItem", "VisualCardBlock", "VisualCardItem", "Action",
+}
+LITERALS = {"true", "false", "null"}
+
+
+class BuildError(Exception):
+    pass
+
+
+def slugify(text):
+    slug = re.sub(r"[^\w-]+", "-", text.strip().lower()).strip("-_")
+    return slug or "section"
+
+
+def unique_id(base, used):
+    candidate, n = base, 2
+    while candidate in used:
+        candidate, n = f"{base}-{n}", n + 1
+    used.add(candidate)
+    return candidate
+
+
+def normalize_openui(src, index, warnings):
+    """Turn raw newlines inside string literals into \\n and check the block."""
+    out, bare, i, n = [], [], 0, len(src)  # bare: the code with strings emptied and comments dropped
+    while i < n:
+        c = src[i]
+        if c == '"':
+            j = i + 1
+            buf = ['"']
+            while j < n and src[j] != '"':
+                if src[j] == "\\" and j + 1 < n:
+                    buf.append(src[j:j + 2])
+                    j += 2
+                    continue
+                buf.append("\\n" if src[j] == "\n" else "" if src[j] == "\r" else src[j])
+                j += 1
+            if j >= n:
+                raise BuildError(f"OpenUI block {index}: a string literal is not closed "
+                                 "(a string that contains '</script>' must write it as '<\\/script>')")
+            buf.append('"')
+            out.append("".join(buf))
+            bare.append('""')
+            i = j + 1
+        elif c == "/" and src.startswith("//", i):
+            j = src.find("\n", i)
+            j = n if j < 0 else j
+            out.append(src[i:j])
+            i = j
+        else:
+            out.append(c)
+            bare.append(c)
+            i += 1
+    result = "".join(out).strip()
+    check_openui("".join(bare), index, warnings)
+    return result
+
+
+def check_openui(code, index, warnings):
+    """Catch what the renderer drops without an error: unknown names and unreachable statements."""
+    where = f"OpenUI block {index}"
+    statements, depth, cur = [], 0, []
+    for c in code + "\n":
+        depth += (c in "([{") - (c in ")]}")
+        if c == "\n" and depth <= 0:
+            if "".join(cur).strip():
+                statements.append("".join(cur))
+            cur = []
+        else:
+            cur.append(c)
+    defs = {}
+    for st in statements:
+        m = re.match(r"\s*(\$?[A-Za-z_]\w*)\s*=(?!=)(.*)", st, re.S)
+        if not m:
+            raise BuildError(f"{where}: not a `name = expression` statement: {st.strip()[:60]}")
+        defs[m.group(1)] = m.group(2)
+    if "root" not in defs:
+        raise BuildError(f"{where}: no `root = ...` statement")
+    refs = {}
+    for name, rhs in defs.items():
+        for comp in re.findall(r"(?<![\w$@])([A-Z]\w*)\s*\(", rhs):
+            if comp in AVOID_COMPONENTS:
+                warnings.append(f"{where}: {comp} does not suit a shared document (see references/openui-lang.md)")
+            elif comp not in DOC_COMPONENTS:
+                raise BuildError(f"{where}: unknown component {comp}; see references/openui-lang.md")
+        idents = re.findall(r"(?<![\w$@.])(\$?[A-Za-z_]\w*)\b(?!\s*[(:])", rhs)
+        refs[name] = {x for x in idents if x not in LITERALS}
+        undefined = sorted(x for x in refs[name] if x not in defs and not x.startswith("$"))
+        if undefined:
+            raise BuildError(f"{where}: {name} uses undefined name(s): {', '.join(undefined)}")
+    seen, todo = set(), ["root"]
+    while todo:
+        cur_name = todo.pop()
+        if cur_name not in seen:
+            seen.add(cur_name)
+            todo.extend(r for r in refs.get(cur_name, ()) if r in defs)
+    unused = [x for x in defs if x not in seen]
+    if unused:
+        raise BuildError(f"{where}: not reachable from root, so it would not render: {', '.join(unused)}")
+
+
+def extract_scripts(content, warnings):
+    """Replace OpenUI blocks with placeholders so heading parsing never looks inside them."""
+    blocks = []
+
+    def take(m):
+        attrs, body = m.group(1), m.group(2)
+        index = len(blocks) + 1
+        if not re.search(r"""\btype\s*=\s*["']text/openui-lang["']""", attrs, re.I):
+            raise BuildError(f"script {index}: only <script type=\"text/openui-lang\"> blocks are allowed")
+        if "<!--" in body:
+            raise BuildError(f"OpenUI block {index}: '<!--' cannot appear inside a block; write it as '<\\!--'")
+        blocks.append(normalize_openui(body, index, warnings))
+        return f"\x00{index - 1}\x00"
+
+    stripped = SCRIPT_RE.sub(take, content)
+    if re.search(r"</?script", stripped, re.I):
+        raise BuildError("unbalanced <script> tags: a string inside an OpenUI block probably contains "
+                         "'</script>'; write it as '<\\/script>'")
+    return stripped, blocks
+
+
+def restore_scripts(content, blocks):
+    return re.sub(r"\x00(\d+)\x00",
+                  lambda m: f'<script type="text/openui-lang">\n{blocks[int(m.group(1))]}\n</script>',
+                  content)
+
+
+def plain_text(fragment):
+    return html.unescape(re.sub(r"<[^>]+>", "", fragment)).strip()
+
+
+def process_outline(content, used, layout):
+    """Give every tab section and h2-h4 an id; return the new content and the outline entries."""
+    for m in OUTLINE_RE.finditer(content):
+        found = ID_RE.search((m.group("ta") or "") + (m.group("tb") or "") + (m.group("ha") or ""))
+        if found:
+            if found.group(1) in used:
+                raise BuildError(f"duplicate id: {found.group(1)}")
+            used.add(found.group(1))
+
+    entries = []
+
+    def visit(m):
+        if m.group("tl") is not None:
+            if layout != "tabs":
+                raise BuildError("data-tab sections are only for --layout tabs")
+            attrs = m.group("ta") + m.group("tb")
+            if re.search(r"\bclass\s*=", attrs, re.I):
+                raise BuildError("do not set class on a data-tab section")
+            label = html.unescape(m.group("tl")).strip()
+            if not label:
+                raise BuildError("data-tab needs a label")
+            found = ID_RE.search(attrs)
+            tid = found.group(1) if found else unique_id("tab-" + slugify(label), used)
+            entries.append((1, tid, label))
+            id_attr = "" if found else f' id="{tid}"'
+            return f'<section class="sd-tab-panel"{id_attr}{attrs} data-tab="{html.escape(label)}">'
+        level, attrs, inner = m.group("lv"), m.group("ha"), m.group("hi")
+        text = plain_text(inner)
+        if not text:
+            raise BuildError(f"empty <h{level}>")
+        found = ID_RE.search(attrs)
+        hid = found.group(1) if found else unique_id(slugify(text), used)
+        entries.append((int(level), hid, text))
+        return m.group(0) if found else f'<h{level} id="{hid}"{attrs}>{inner}</h{level}>'
+
+    content = OUTLINE_RE.sub(visit, content)
+    if layout == "tabs" and sum(1 for e in entries if e[0] == 1) < 2:
+        raise BuildError("--layout tabs needs at least two <section data-tab=\"...\"> elements")
+    return content, entries
+
+
+def build_toc(entries):
+    """Nested <ul> from (level, id, text) entries; a deeper entry nests under the entry before it."""
+    out, stack = [], []  # stack: the level of each open <ul>
+    for level, hid, text in entries:
+        while len(stack) > 1 and level < stack[-1]:
+            out.append("</li></ul>")
+            stack.pop()
+        if not stack or level > stack[-1]:
+            out.append("<ul>")
+            stack.append(level)
+        else:
+            out.append("</li>")
+        out.append(f'<li><a href="#{html.escape(hid)}">{html.escape(text)}</a>')
+    out.extend("</li></ul>" for _ in stack)
+    return "".join(out)
+
+
+def parse_nav(items):
+    nav = []
+    for item in items:
+        if "=" not in item:
+            raise BuildError(f"--nav expects file=label, got: {item}")
+        file, label = item.split("=", 1)
+        nav.append((file.strip(), label.strip()))
+    return nav
+
+
+def file_nav(nav, current, labels):
+    links = []
+    for file, label in nav:
+        cur = ' aria-current="page"' if file == current else ""
+        links.append(f'<li><a href="{html.escape(file)}"{cur}>{html.escape(label)}</a></li>')
+    return f'<nav class="sd-filenav" aria-label="{labels["files"]}"><ol>{"".join(links)}</ol></nav>'
+
+
+def pager(nav, current, labels):
+    names = [f for f, _ in nav]
+    i = names.index(current)
+    parts = []
+    if i > 0:
+        f, label = nav[i - 1]
+        parts.append(f'<a class="sd-prev" href="{html.escape(f)}"><span>{labels["prev"]}</span>{html.escape(label)}</a>')
+    if i < len(nav) - 1:
+        f, label = nav[i + 1]
+        parts.append(f'<a class="sd-next" href="{html.escape(f)}"><span>{labels["next"]}</span>{html.escape(label)}</a>')
+    return f'<nav class="sd-pager">{"".join(parts)}</nav>' if parts else ""
+
+
+def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, nav=None):
+    if layout not in LAYOUTS:
+        raise BuildError(f"unknown layout: {layout}")
+    labels = LABELS.get(lang, LABELS["en"])
+    warnings = []
+    body, blocks = extract_scripts(content, warnings)
+    if not blocks:
+        raise BuildError("the fragment has no <script type=\"text/openui-lang\"> block")
+    if re.search(r"<(style|link|iframe|object|embed)\b|\son\w+\s*=", body, re.I):
+        raise BuildError("the fragment cannot carry its own <style>, <link>, <iframe>, <object>, <embed> "
+                         "or on* handlers; styling comes from the layout presets")
+    used = {"top", "sd-main", "sd-toc"}
+    body, entries = process_outline(body, used, layout)
+    body = restore_scripts(body, blocks)
+
+    nav_html = pager_html = ""
+    if layout == "multi":
+        nav = nav or []
+        if len(nav) < 2:
+            raise BuildError("--layout multi needs --nav with at least two files")
+        if out_name not in [f for f, _ in nav]:
+            raise BuildError(f"the output file {out_name} is not listed in --nav")
+        nav_html = file_nav(nav, out_name, labels)
+        pager_html = pager(nav, out_name, labels)
+    elif nav:
+        raise BuildError("--nav is only for --layout multi")
+
+    tabbar = ""
+    if layout == "tabs":
+        tabs = [(hid, text) for lvl, hid, text in entries if lvl == 1]
+        tabbar = '<div class="sd-tabbar" role="tablist">' + "".join(
+            f'<a role="tab" href="#{html.escape(t)}" aria-selected="false">{html.escape(x)}</a>' for t, x in tabs
+        ) + "</div>"
+
+    css = (ASSETS / "base.css").read_text(encoding="utf-8") + "\n" + \
+        (ASSETS / "layouts" / f"{layout}.css").read_text(encoding="utf-8")
+    js = (ASSETS / "shell.js").read_text(encoding="utf-8")
+    t = html.escape(title)
+    date = date or datetime.date.today().isoformat()
+    sub = f'<p class="sd-subtitle">{html.escape(subtitle)}</p>' if subtitle else ""
+
+    page = f"""<!DOCTYPE html>
+<html lang="{html.escape(lang)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="simple-doc">
+<title>{t}</title>
+<link rel="stylesheet" href="{OPENUI_CSS[0]}" integrity="{OPENUI_CSS[1]}" crossorigin="anonymous">
+<style>
+{css}
+</style>
+<script defer src="{OPENUI_JS[0]}" integrity="{OPENUI_JS[1]}" crossorigin="anonymous"></script>
+</head>
+<body class="sd-layout-{layout}" data-offline="{html.escape(labels['offline'])}">
+<a class="sd-skip" href="#sd-main">{labels['skip']}</a>
+<div class="sd-topbar"><button class="sd-menu" type="button" aria-controls="sd-toc" aria-expanded="false">&#9776; {labels['toc']}</button><span class="sd-topbar-title">{t}</span></div>
+<div class="sd-layout">
+<nav id="sd-toc" class="sd-toc" aria-label="{labels['toc']}"><a class="sd-toc-title" href="#top">{t}</a>{build_toc(entries)}</nav>
+<main id="sd-main" class="sd-main">
+<header class="sd-header" id="top"><h1>{t}</h1>{sub}<p class="sd-meta">{html.escape(date)}</p></header>
+{nav_html}{tabbar}
+<div class="sd-content">
+{body.strip()}
+</div>
+{pager_html}
+</main>
+</div>
+<div class="sd-backdrop"></div>
+<a class="sd-totop" href="#top">&#8593; {labels['top']}</a>
+<script>
+{js}
+</script>
+</body>
+</html>
+"""
+    stats = {"headings": len(entries), "blocks": len(blocks)}
+    if warnings:
+        stats["warnings"] = warnings
+    return page, stats
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--layout", choices=LAYOUTS, default="doc")
+    ap.add_argument("--title")
+    ap.add_argument("--subtitle", default="")
+    ap.add_argument("--lang", default="ko", help="document language: ko (default) or en labels")
+    ap.add_argument("--date", help="date shown under the title (default: today)")
+    ap.add_argument("--in", dest="src", help="content fragment file")
+    ap.add_argument("--out", help="output .html path")
+    ap.add_argument("--nav", action="append", default=[], help="multi only: file=label, once per file, in order")
+    ap.add_argument("--self-test", action="store_true")
+    a = ap.parse_args(argv)
+    if a.self_test:
+        return self_test()
+    if not (a.title and a.src and a.out):
+        ap.error("--title, --in and --out are required")
+    out = Path(a.out)
+    try:
+        page, stats = build(Path(a.src).read_text(encoding="utf-8"), a.layout, a.title, out.name,
+                            a.subtitle, a.lang, a.date, parse_nav(a.nav))
+    except BuildError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(page, encoding="utf-8")
+    size = out.stat().st_size
+    print(json.dumps({"out": str(out.resolve()), "bytes": size, "layout": a.layout, **stats}, ensure_ascii=False))
+    return 0
+
+
+def self_test():
+    sample = """
+<section>
+  <h2>개요</h2>
+  <script type="text/openui-lang">
+root = Card([md])
+md = MarkDownRenderer("첫 줄
+둘째 줄 \\"인용\\"")
+  </script>
+  <section>
+    <h3>세부</h3>
+    <script type="text/openui-lang">root = Card([TextContent("x")])</script>
+  </section>
+</section>
+<section><h2 id="fixed">개요</h2><script type="text/openui-lang">root = Card([TextContent("y")])</script></section>
+"""
+    tabs = """
+<section data-tab="첫째"><h2>가</h2><script type="text/openui-lang">root = Card([TextContent("a")])</script></section>
+<section data-tab="둘째"><h2>가</h2><h3>나</h3><script type="text/openui-lang">root = Card([TextContent("b")])</script></section>
+"""
+
+    def check(page):
+        markup = re.sub(r"<script>.*?</script>", "", page, flags=re.S)  # leave out the inlined shell.js
+        ids = set(re.findall(r'\bid="([^"]+)"', markup))
+        hrefs = re.findall(r'href="#([^"]+)"', markup)
+        missing = [h for h in hrefs if h not in ids]
+        assert not missing, f"dangling anchors: {missing}"
+        assert OPENUI_JS[1] in page and OPENUI_CSS[1] in page, "pinned CDN tags missing"
+        assert 'name="viewport"' in page
+
+    page, stats = build(sample, "doc", "T", "a.html", date="2026-01-01")
+    check(page)
+    assert stats == {"headings": 3, "blocks": 3}, stats
+    assert 'MarkDownRenderer("첫 줄\\n둘째 줄 \\"인용\\"")' in page, "newline in string not normalized"
+    assert '<h2 id="개요">' in page and 'id="fixed"' in page
+    toc = re.search(r'<nav id="sd-toc".*?</nav>', page, re.S).group(0)
+    assert toc.count("<ul>") == 2 and toc.count("</ul>") == 2, toc
+    assert toc.count("<li>") == toc.count("</li>") == 3, toc
+
+    page, stats = build('<h2>a</h2><script type="text/openui-lang">root = Card([e, b])\n'
+                        'e = EntityList([{left: "k", right: "v"}], "small")\n'
+                        'b = Buttons([Button("go")])</script>', "doc", "T", "a.html")
+    assert any("Buttons does not suit" in w for w in stats.get("warnings", [])), stats
+
+    for layout in ("sections",):
+        check(build(sample, layout, "T", "a.html")[0])
+
+    page, stats = build(tabs, "tabs", "T", "a.html")
+    check(page)
+    assert page.count('class="sd-tab-panel"') == 2 and 'href="#tab-첫째"' in page
+    assert 'id="가"' in page and 'id="가-2"' in page, "duplicate heading text must get distinct ids"
+
+    nav = [("index.html", "개요"), ("a.html", "A"), ("b.html", "B")]
+    page, _ = build(sample, "multi", "T", "a.html", nav=nav)
+    check(page)
+    assert 'href="a.html" aria-current="page"' in page
+    assert 'class="sd-prev" href="index.html"' in page and 'class="sd-next" href="b.html"' in page
+
+    for bad, why in [
+        ('<h2 id="x">a</h2><h3 id="x">b</h3><script type="text/openui-lang">root = Card([])</script>', "duplicate id"),
+        ('<h2>a</h2><script type="text/openui-lang">root = Card([TextContent("</script>")])</script>', "<\\/script>"),
+        ('<h2>a</h2><script>alert(1)</script>', "only <script"),
+        ('<h2>a</h2><script type="text/openui-lang">x = Card([])</script>', "no `root"),
+        ('<h2>a</h2><script type="text/openui-lang">root = Card([TextContent("a)])</script>', "not closed"),
+        ('<h2 onclick="x()">a</h2><script type="text/openui-lang">root = Card([])</script>', "on* handlers"),
+        ('<h2>a</h2><script type="text/openui-lang">root = Card([Heading("x")])</script>', "unknown component Heading"),
+        ('<h2>a</h2><script type="text/openui-lang">root = Card([a])\nb = TextContent("x")</script>', "undefined name(s): a"),
+        ('<h2>a</h2><script type="text/openui-lang">root = Card([a])\na = TextContent("x")\nb = TextContent("y")</script>',
+         "not reachable from root, so it would not render: b"),
+    ]:
+        try:
+            build(bad, "doc", "T", "a.html")
+        except BuildError as e:
+            assert why in str(e), f"{why!r} not in {e}"
+        else:
+            raise AssertionError(f"expected an error for: {why}")
+    try:
+        build(sample, "tabs", "T", "a.html")
+    except BuildError as e:
+        assert "at least two" in str(e)
+    else:
+        raise AssertionError("tabs without data-tab must fail")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp, "c.html")
+        src.write_text(sample, encoding="utf-8")
+        assert main(["--title", "T", "--in", str(src), "--out", str(Path(tmp, "o.html"))]) == 0
+    print("self-test passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

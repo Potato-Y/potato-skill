@@ -8,6 +8,7 @@ AI 에이전트에 설치할 수 있는 플러그인을 모아 둔 마켓플레�
 | ------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------ |
 | [herdr-review](plugins/herdr-review) | 여러 모델이 herdr로 같은 변경 사항을 리뷰하고, 그 결과를 검증하여 합칩니다. | `herdr-review`, `setup-herdr-review` |
 | [multi-review](plugins/multi-review) | 현재 세션의 환경에 맞는 방법으로 여러 모델을 호출하여 같은 변경 사항을 리뷰하고, 그 결과를 검증하여 합칩니다. | `multi-review`, `setup-multi-review` |
+| [simple-doc](plugins/simple-doc) | 요청한 결과를 공유하기 쉬운 반응형 HTML 문서로 작성합니다. 본문은 OpenUI로 렌더링하고, 좌측에 목차 트리를 제공합니다. | `simple-doc` |
 
 ## 설치
 
@@ -17,9 +18,10 @@ AI 에이전트에 설치할 수 있는 플러그인을 모아 둔 마켓플레�
 /plugin marketplace add Potato-Y/potato-skill
 /plugin install herdr-review@potato-skill
 /plugin install multi-review@potato-skill
+/plugin install simple-doc@potato-skill
 ```
 
-플러그인 스킬은 네임스페이스가 붙기 때문에 `/herdr-review:herdr-review`, `/herdr-review:setup-herdr-review`, `/multi-review:multi-review`, `/multi-review:setup-multi-review`로 실행합니다.
+플러그인 스킬은 네임스페이스가 붙기 때문에 `/herdr-review:herdr-review`, `/herdr-review:setup-herdr-review`, `/multi-review:multi-review`, `/multi-review:setup-multi-review`, `/simple-doc:simple-doc`로 실행합니다.
 
 ### Grok Build
 
@@ -27,6 +29,7 @@ AI 에이전트에 설치할 수 있는 플러그인을 모아 둔 마켓플레�
 grok plugin marketplace add Potato-Y/potato-skill
 grok plugin install herdr-review@potato-skill --trust
 grok plugin install multi-review@potato-skill --trust
+grok plugin install simple-doc@potato-skill --trust
 ```
 
 Grok Build는 Claude Code와 같은 `.claude-plugin/` 파일을 읽습니다.
@@ -45,6 +48,9 @@ enabled = true
 
 [plugins."multi-review@potato-skill"]
 enabled = true
+
+[plugins."simple-doc@potato-skill"]
+enabled = true
 ```
 
 ## herdr-review 사용 전 준비
@@ -61,6 +67,14 @@ enabled = true
   3. 서브에이전트: 현재 호스트(Claude Code, Codex, Grok Build 등)가 직접 실행할 수 있는 모델입니다.
 - 어느 방법으로도 호출할 수 없는 리뷰어는 다른 모델로 대체하지 않고 건너뛴 뒤 이유를 알립니다.
 - 먼저 `setup-multi-review`로 리뷰어를 정하고, 현재 환경에서 쓸 수 있는 모든 호출 방법을 셀프 테스트합니다. 통과한 방법만 `~/.claude/rules/multi-review.md`에 저장되며, 다른 환경에서 다시 실행하면 그 환경에서 쓸 수 있는 방법이 추가됩니다.
+
+## simple-doc 사용 방법
+
+- 사용자가 직접 호출할 때만 실행됩니다. 예: `/simple-doc:simple-doc 이 저장소의 설치 방법을 팀 공유용 문서로 정리해줘`
+- 결과는 기본적으로 단일 `.html` 파일입니다. 항목별로 파일을 나눠 달라고 요청하면 인덱스 파일과 항목별 파일로 나누어 서로 연결합니다.
+- 레이아웃 프리셋은 `doc`(기본), `sections`(긴 문서), `tabs`(탭 분할), `multi`(파일 분할) 네 가지이며, 모두 같은 스타일을 공유합니다.
+- 본문은 OpenUI 브라우저 번들(약 900KB, CDN에서 버전 고정과 무결성 검증 후 로드)로 렌더링하므로, 문서를 열 때 인터넷 연결이 필요합니다. HTML 파일 자체는 수십 KB 수준입니다.
+- Python 3가 필요합니다.
 
 ## 저장소 구조
 

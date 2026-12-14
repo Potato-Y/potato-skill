@@ -1,0 +1,15 @@
+/* multi: one of several linked files. A file bar on top, previous/next at the bottom. */
+.sd-filenav { margin: 0 0 24px; }
+.sd-filenav ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sd-filenav a {
+  display: inline-block; padding: 6px 12px; border: 1px solid var(--sd-border); border-radius: 999px;
+  color: var(--sd-muted); font-size: .88rem; text-decoration: none; background: var(--sd-surface);
+}
+.sd-filenav a[aria-current="page"] { color: var(--sd-surface); background: var(--sd-text); border-color: var(--sd-text); }
+.sd-pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 56px; }
+.sd-pager a {
+  flex: 1 1 0; max-width: 48%; padding: 14px 16px; border: 1px solid var(--sd-border); border-radius: 12px;
+  background: var(--sd-surface); color: var(--sd-text); text-decoration: none;
+}
+.sd-pager a span { display: block; color: var(--sd-muted); font-size: .8rem; }
+.sd-pager .sd-next { margin-left: auto; text-align: right; }

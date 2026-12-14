@@ -1,0 +1,105 @@
+/* simple-doc shell: renders the OpenUI blocks and drives the table of contents,
+   the mobile drawer and the tabs. Inlined by build_page.py; runs after the
+   deferred OpenUI bundle, or without it when the bundle could not load. */
+(function () {
+  var d = document, html = d.documentElement, body = d.body;
+  html.classList.add("sd-js");
+
+  function mountBlocks() {
+    var O = window.__OpenUI;
+    var blocks = d.querySelectorAll('script[type="text/openui-lang"]');
+    Array.prototype.forEach.call(blocks, function (s, i) {
+      var host = d.createElement("div");
+      host.className = "sd-block";
+      s.parentNode.insertBefore(host, s.nextSibling);
+      var src = s.textContent.trim();
+      if (!O) {
+        // The body needs the OpenUI bundle; keep the content readable without it.
+        var box = d.createElement("div"), p = d.createElement("p"), pre = d.createElement("pre");
+        box.className = "sd-offline";
+        p.textContent = body.getAttribute("data-offline");
+        pre.textContent = src;
+        box.appendChild(p);
+        box.appendChild(pre);
+        host.replaceWith(box);
+        return;
+      }
+      O.createRoot(host).render(O.React.createElement(O.Renderer, {
+        response: src,
+        library: O.openuiChatLibrary,
+        publishObservability: false,
+        onError: function (errors) {
+          if (errors && errors.length) console.error("[simple-doc] OpenUI block " + (i + 1) + ": " + errors.map(function (e) {
+            return [e.component, e.statementId, e.path, e.message || e.code].filter(Boolean).join(" ");
+          }).join(" | "));
+        }
+      }));
+    });
+  }
+
+  // Tabs: a link to any element inside a tab panel opens that panel first.
+  var panels = d.querySelectorAll(".sd-tab-panel");
+  var tabs = d.querySelectorAll(".sd-tabbar a");
+  function showTabFor(el) {
+    var panel = el && el.closest ? el.closest(".sd-tab-panel") : null;
+    if (!panel) return false;
+    Array.prototype.forEach.call(panels, function (p) { p.classList.toggle("sd-active", p === panel); });
+    Array.prototype.forEach.call(tabs, function (a) {
+      a.setAttribute("aria-selected", decodeURIComponent(a.hash.slice(1)) === panel.id ? "true" : "false");
+    });
+    return true;
+  }
+  function target() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    return id ? d.getElementById(id) : null;
+  }
+  if (panels.length) {
+    var t0 = target();
+    if (!showTabFor(t0)) showTabFor(panels[0]);
+    window.addEventListener("hashchange", function () {
+      var t = target();
+      if (showTabFor(t)) t.scrollIntoView();
+    });
+  }
+
+  // Mobile drawer.
+  var menu = d.querySelector(".sd-menu");
+  function setOpen(open) {
+    body.classList.toggle("sd-toc-open", open);
+    if (menu) menu.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  if (menu) menu.addEventListener("click", function () { setOpen(!body.classList.contains("sd-toc-open")); });
+  var backdrop = d.querySelector(".sd-backdrop");
+  if (backdrop) backdrop.addEventListener("click", function () { setOpen(false); });
+  d.addEventListener("keydown", function (e) { if (e.key === "Escape") setOpen(false); });
+  var toc = d.querySelector(".sd-toc");
+  if (toc) toc.addEventListener("click", function (e) { if (e.target.closest("a")) setOpen(false); });
+
+  // Highlight the heading being read, and open its branch of the tree.
+  var links = {};
+  Array.prototype.forEach.call(d.querySelectorAll(".sd-toc a[href^='#']"), function (a) {
+    links[decodeURIComponent(a.getAttribute("href").slice(1))] = a;
+  });
+  var current = null;
+  function activate(id) {
+    var a = links[id];
+    if (!a || a === current) return;
+    if (current) {
+      current.removeAttribute("aria-current");
+      Array.prototype.forEach.call(d.querySelectorAll(".sd-toc .sd-expanded"), function (li) { li.classList.remove("sd-expanded"); });
+    }
+    current = a;
+    a.setAttribute("aria-current", "true");
+    for (var li = a.closest("li"); li; li = li.parentNode.closest("li")) li.classList.add("sd-expanded");
+  }
+  var heads = d.querySelectorAll(".sd-content h2[id], .sd-content h3[id], .sd-content h4[id], .sd-tab-panel[id]");
+  if ("IntersectionObserver" in window && heads.length) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { if (en.isIntersecting) activate(en.target.id); });
+    }, { rootMargin: "0px 0px -70% 0px" });
+    Array.prototype.forEach.call(heads, function (h) { io.observe(h); });
+  }
+
+  if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", mountBlocks);
+  else mountBlocks();
+})();

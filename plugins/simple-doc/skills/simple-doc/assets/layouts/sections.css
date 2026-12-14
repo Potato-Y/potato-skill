@@ -1,0 +1,14 @@
+/* sections: long documents. Numbered headings, a table of contents that opens
+   only the branch you are reading, and a back-to-top button. */
+.sd-layout-sections .sd-content { counter-reset: sd-h2; }
+.sd-layout-sections .sd-main h2 { counter-increment: sd-h2; counter-reset: sd-h3; }
+.sd-layout-sections .sd-main h3 { counter-increment: sd-h3; }
+.sd-layout-sections .sd-main h2::before { content: counter(sd-h2) ". "; color: var(--sd-muted); }
+.sd-layout-sections .sd-main h3::before { content: counter(sd-h2) "." counter(sd-h3) " "; color: var(--sd-muted); }
+.sd-layout-sections .sd-toc > ul { counter-reset: sd-t2; }
+.sd-layout-sections .sd-toc > ul > li { counter-increment: sd-t2; }
+.sd-layout-sections .sd-toc > ul > li > a::before { content: counter(sd-t2) ". "; color: var(--sd-muted); font-weight: 400; }
+.sd-js .sd-layout-sections .sd-toc > ul > li > ul { display: none; }
+.sd-js .sd-layout-sections .sd-toc > ul > li.sd-expanded > ul { display: block; }
+.sd-layout-sections .sd-totop { display: inline-block; }
+@media print { .sd-layout-sections .sd-toc > ul > li > ul { display: block; } }

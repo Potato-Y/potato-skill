@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: split-plugin-compare
+expected_outcome: |
+  An index .html comparing the two plugins plus one .html per plugin with its details, all linked to each other, each with an OpenUI-rendered body and a working table of contents.

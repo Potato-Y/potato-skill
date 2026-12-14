@@ -16,6 +16,11 @@
       "name": "multi-review",
       "source": "./plugins/multi-review",
       "description": "Multi-model code review that launches each reviewer the way the current environment allows (terminal manager, headless CLI or subagent), with a setup skill to configure and test reviewers."
+    },
+    {
+      "name": "simple-doc",
+      "source": "./plugins/simple-doc",
+      "description": "Writes what the user asked for as a small, shareable, responsive HTML document: OpenUI-rendered body, a tree table of contents on the left, and layout presets (single page, long sections, tabs, or split files) that keep every result in one consistent style."
     }
   ]
 }

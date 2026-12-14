@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: tabs-multi-review-guide
+expected_outcome: |
+  A single .html file about multi-review whose three topics (workflow, config file format, launch methods) are separate tabs, with an OpenUI-rendered body and a working table of contents.

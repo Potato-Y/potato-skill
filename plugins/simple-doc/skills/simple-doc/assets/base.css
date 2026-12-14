@@ -115,10 +115,14 @@ a { color: var(--sd-accent); }
   .sd-header h1 { font-size: 1.6rem; }
   .sd-toc {
     position: fixed; top: 0; left: 0; bottom: 0; z-index: 40; height: auto;
-    width: min(86vw, 320px); transform: translateX(-100%); transition: transform .2s ease;
+    width: min(86vw, 320px); transform: translateX(-100%);
+    /* hidden while closed, so its shadow does not bleed in at the left edge and its links take no focus */
+    visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s;
+  }
+  .sd-toc-open .sd-toc {
+    transform: none; visibility: visible; transition: transform .2s ease;
     box-shadow: 0 0 24px rgba(0, 0, 0, .15);
   }
-  .sd-toc-open .sd-toc { transform: none; }
   .sd-toc-open .sd-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .35); }
   html:not(.sd-js) .sd-toc { position: static; width: auto; transform: none; box-shadow: none; border-right: 0; border-bottom: 1px solid var(--sd-border); }
   html:not(.sd-js) .sd-topbar { display: none; }

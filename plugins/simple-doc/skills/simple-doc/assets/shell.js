@@ -75,6 +75,16 @@
   var toc = d.querySelector(".sd-toc");
   if (toc) toc.addEventListener("click", function (e) { if (e.target.closest("a")) setOpen(false); });
 
+  // Theme button: switch to the opposite of what is showing now and remember it.
+  var themeBtn = d.querySelector(".sd-theme");
+  if (themeBtn) themeBtn.addEventListener("click", function () {
+    var cur = html.getAttribute("data-openui-theme") ||
+      (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    var next = cur === "dark" ? "light" : "dark";
+    html.setAttribute("data-openui-theme", next);
+    try { localStorage.setItem("sd-theme", next); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
+  });
+
   // Highlight the heading being read, and open its branch of the tree.
   var links = {};
   Array.prototype.forEach.call(d.querySelectorAll(".sd-toc a[href^='#']"), function (a) {

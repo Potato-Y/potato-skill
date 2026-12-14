@@ -30,10 +30,10 @@ OPENUI_CSS = (OPENUI_BASE + "openui-styles.css",
 
 LABELS = {
     "ko": {"toc": "목차", "skip": "본문으로 건너뛰기", "top": "맨 위로", "prev": "이전", "next": "다음",
-           "files": "문서 목록",
+           "files": "문서 목록", "theme": "다크/라이트 모드 전환",
            "offline": "본문을 표시하려면 인터넷 연결이 필요합니다. 아래는 본문의 원본입니다."},
     "en": {"toc": "Contents", "skip": "Skip to content", "top": "Back to top", "prev": "Previous", "next": "Next",
-           "files": "Documents",
+           "files": "Documents", "theme": "Switch dark/light mode",
            "offline": "The body needs an internet connection to display. Its source is shown below."},
 }
 
@@ -65,6 +65,17 @@ AVOID_COMPONENTS = {
     "CompositeCardBlock", "CompositeCardItem", "VisualCardBlock", "VisualCardItem", "Action",
 }
 LITERALS = {"true", "false", "null"}
+
+
+# The theme button shows the moon in light mode and the sun in dark mode (see base.css).
+THEME_ICONS = (
+    '<svg class="sd-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" '
+    'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
+    '<svg class="sd-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" '
+    'stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/>'
+    '<path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+)
 
 
 class BuildError(Exception):
@@ -331,6 +342,7 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="simple-doc">
 <title>{t}</title>
+<script>try{{var t=localStorage.getItem("sd-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-openui-theme",t)}}catch(e){{}}</script>
 <link rel="stylesheet" href="{OPENUI_CSS[0]}" integrity="{OPENUI_CSS[1]}" crossorigin="anonymous">
 <style>
 {css}
@@ -341,7 +353,7 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
 <a class="sd-skip" href="#sd-main">{labels['skip']}</a>
 <div class="sd-topbar"><button class="sd-menu" type="button" aria-controls="sd-toc" aria-expanded="false">&#9776; {labels['toc']}</button><span class="sd-topbar-title">{t}</span></div>
 <div class="sd-layout">
-<nav id="sd-toc" class="sd-toc" aria-label="{labels['toc']}"><a class="sd-toc-title" href="#top">{t}</a>{build_toc(entries)}</nav>
+<nav id="sd-toc" class="sd-toc" aria-label="{labels['toc']}"><div class="sd-toc-head"><a class="sd-toc-title" href="#top">{t}</a><button class="sd-theme" type="button" aria-label="{labels['theme']}" title="{labels['theme']}">{THEME_ICONS}</button></div>{build_toc(entries)}</nav>
 <main id="sd-main" class="sd-main">
 <header class="sd-header" id="top"><h1>{t}</h1>{sub}<p class="sd-meta">{html.escape(date)}</p></header>
 {nav_html}{tabbar}
@@ -424,6 +436,7 @@ md = MarkDownRenderer("첫 줄
         assert not missing, f"dangling anchors: {missing}"
         assert OPENUI_JS[1] in page and OPENUI_CSS[1] in page, "pinned CDN tags missing"
         assert 'name="viewport"' in page
+        assert 'class="sd-theme"' in page and 'data-openui-theme' in page, "theme button missing"
 
     page, stats = build(sample, "doc", "T", "a.html", date="2026-01-01")
     check(page)

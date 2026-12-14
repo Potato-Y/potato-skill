@@ -75,7 +75,26 @@ a { color: var(--sd-accent); }
   background: var(--sd-surface);
   font-size: .9rem; line-height: 1.45;
 }
-.sd-toc-title { display: block; margin: 0 0 16px; color: var(--sd-text); font-weight: 700; font-size: 1rem; text-decoration: none; }
+.sd-toc-head { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; }
+.sd-toc-title { flex: 1; min-width: 0; color: var(--sd-text); font-weight: 700; font-size: 1rem; text-decoration: none; }
+
+/* theme button: data-openui-theme on <html> forces OpenUI's light or dark theme; without it the system setting applies */
+.sd-theme {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: 1px solid var(--sd-border); border-radius: 8px;
+  background: transparent; color: var(--sd-muted); cursor: pointer;
+}
+.sd-theme:hover { background: var(--sd-sunk); color: var(--sd-text); }
+.sd-icon-sun { display: none; }
+html[data-openui-theme="dark"] .sd-icon-sun { display: block; }
+html[data-openui-theme="dark"] .sd-icon-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-openui-theme="light"]) .sd-icon-sun { display: block; }
+  html:not([data-openui-theme="light"]) .sd-icon-moon { display: none; }
+}
+html:not(.sd-js) .sd-theme { display: none; }
+html[data-openui-theme="dark"] { color-scheme: dark; }
+html[data-openui-theme="light"] { color-scheme: light; }
 .sd-toc ul { list-style: none; margin: 0; padding: 0; }
 .sd-toc ul ul { padding-left: 14px; margin: 2px 0 6px; border-left: 1px solid var(--sd-border); }
 .sd-toc a:not(.sd-toc-title) {

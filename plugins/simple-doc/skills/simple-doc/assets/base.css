@@ -95,6 +95,30 @@ html[data-openui-theme="dark"] .sd-icon-moon { display: none; }
 html:not(.sd-js) .sd-theme { display: none; }
 html[data-openui-theme="dark"] { color-scheme: dark; }
 html[data-openui-theme="light"] { color-scheme: light; }
+
+/* Softer dark theme: OpenUI's default dark is near-black with near-white text (19:1), which tires the eyes
+   and hides table borders. Neutral grays at 13:1 for body text; borders and code boxes stay visible.
+   Applied both when the reader picks dark and when the system is dark and nothing was picked. */
+html:root[data-openui-theme="dark"] {
+  --openui-background: #1f2023; --openui-foreground: #27292d; --openui-popover-background: #27292d;
+  --openui-text-neutral-primary: #e4e6ea; --openui-text-neutral-link: #e4e6ea; --openui-text-accent-primary: #e4e6ea;
+  --openui-text-neutral-secondary: #a3a8b1; --openui-text-accent-secondary: #a3a8b1;
+  --openui-border-default: rgba(255, 255, 255, .11); --openui-border-interactive: rgba(255, 255, 255, .17);
+  --openui-sunk: rgba(255, 255, 255, .06); --openui-sunk-light: rgba(255, 255, 255, .035); --openui-sunk-deep: rgba(255, 255, 255, .1);
+  --openui-elevated: rgba(255, 255, 255, .08); --openui-highlight: rgba(255, 255, 255, .05);
+  --openui-interactive-accent-default: #6ea8ff; --openui-text-brand: #6ea8ff;
+}
+@media (prefers-color-scheme: dark) {
+  html:root:not([data-openui-theme="light"]) {
+    --openui-background: #1f2023; --openui-foreground: #27292d; --openui-popover-background: #27292d;
+    --openui-text-neutral-primary: #e4e6ea; --openui-text-neutral-link: #e4e6ea; --openui-text-accent-primary: #e4e6ea;
+    --openui-text-neutral-secondary: #a3a8b1; --openui-text-accent-secondary: #a3a8b1;
+    --openui-border-default: rgba(255, 255, 255, .11); --openui-border-interactive: rgba(255, 255, 255, .17);
+    --openui-sunk: rgba(255, 255, 255, .06); --openui-sunk-light: rgba(255, 255, 255, .035); --openui-sunk-deep: rgba(255, 255, 255, .1);
+    --openui-elevated: rgba(255, 255, 255, .08); --openui-highlight: rgba(255, 255, 255, .05);
+    --openui-interactive-accent-default: #6ea8ff; --openui-text-brand: #6ea8ff;
+  }
+}
 .sd-toc ul { list-style: none; margin: 0; padding: 0; }
 .sd-toc ul ul { padding-left: 14px; margin: 2px 0 6px; border-left: 1px solid var(--sd-border); }
 .sd-toc a:not(.sd-toc-title) {

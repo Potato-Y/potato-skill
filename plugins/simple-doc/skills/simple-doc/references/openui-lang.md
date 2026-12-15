@@ -72,7 +72,9 @@ nothing on a shared page.
 ### Charts
 
 Use a chart only when the numbers are real (given by the user or read from a
-source) and a picture says more than a table.
+source) and a picture says more than a table. For boxes and arrows (an
+architecture, a flow with branches), there is no OpenUI component: see
+`references/diagrams.md`.
 
 | Signature | Use |
 |---|---|

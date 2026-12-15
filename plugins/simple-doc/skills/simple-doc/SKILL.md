@@ -31,6 +31,10 @@ them: say what the thing is before how it works, and drop chat-only remarks
 Facts in the page must come from real sources. Never invent numbers for a
 chart or a table; if a value is unknown, say so in the text.
 
+The page is made to be passed on, so leave out what belongs to the user
+alone unless they ask for it: personal config files, tokens and keys, home
+directory paths, internal hostnames. Show a generic example instead.
+
 Write in the language the user wrote in, unless they ask for another one.
 
 ## 2. Pick a layout preset
@@ -38,7 +42,7 @@ Write in the language the user wrote in, unless they ask for another one.
 | Preset | When |
 |---|---|
 | `doc` | Default. One continuous document of a few sections. |
-| `sections` | Long material: many top-level sections or a document the reader will navigate rather than read top to bottom. Adds section numbers, a table of contents that opens only the branch being read, and a back-to-top button. |
+| `sections` | Long material: roughly six or more top-level sections, or a document the reader will navigate rather than read top to bottom. Numbers the headings itself (do not write "1." in a heading), and adds a table of contents that opens only the branch being read and a back-to-top button. |
 | `tabs` | The top level is a set of parallel views a reader picks between (per platform, per option, per audience, or topics the user asked to put in tabs). Each top-level section becomes a tab. |
 | `multi` | Only when the user asks to split into files ("put each item's details in its own file"). An index file plus one file per item, linked by a file bar and previous/next links. Each file stands on its own. |
 
@@ -77,7 +81,8 @@ root = Card([Table([Col("Tool", ["claude", "grok"]), Col("Effort", ["high", "med
 - **Structure is HTML, body is OpenUI.** `<section>` with `<h2>`, `<h3>`,
   `<h4>` gives the document its outline, and the table of contents is built
   from those headings. Everything the reader reads goes in
-  `<script type="text/openui-lang">` blocks. Headings inside OpenUI
+  `<script type="text/openui-lang">` blocks, except diagrams (below).
+  Headings inside OpenUI
   (`CardHeader`) never reach the table of contents, so do not use them for
   structure.
 - Leave out `<h1>`: the title comes from `--title`.
@@ -89,6 +94,13 @@ root = Card([Table([Col("Tool", ["claude", "grok"]), Col("Effort", ["high", "med
   `Steps`, `Callout` and `CodeBlock` when the content has that shape: a table
   for comparisons, steps for procedures, a callout for the one thing the
   reader must not miss. Do not wrap every paragraph in a callout.
+- **Diagrams** (architecture, flows, relationships: boxes and arrows) have
+  no OpenUI component. Draw them as an inline `<svg>` inside a `<figure>` in
+  the fragment, and read `references/diagrams.md` first: it covers sizing
+  for phones, colors that work in dark mode, and layouts that do not
+  overlap. Numbers still go in OpenUI charts, and a straight sequence of
+  steps in `Steps`; a diagram earns its place only when the shape of the
+  relationships is the point.
 - `tabs` preset: make each top-level section a tab with
   `<section data-tab="Label">`. At least two are needed.
 - `multi` preset: write one fragment per file. Link between files with
@@ -96,6 +108,7 @@ root = Card([Table([Col("Tool", ["claude", "grok"]), Col("Effort", ["high", "med
   index usually lists every file with one line on what it covers.
 - No own `<style>`, `<link>`, other `<script>`, `<iframe>` or `on*`
   attributes: the build rejects them, because the presets own the look.
+  This holds inside an `<svg>` too.
 
 Put fragments in a temporary directory, not next to the output.
 

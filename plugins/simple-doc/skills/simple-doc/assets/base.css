@@ -63,6 +63,10 @@ a { color: var(--sd-accent); }
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+/* diagrams: an inline <svg> in a <figure>; it scales down to the column and inherits the theme's text color */
+.sd-content figure { margin: 0 0 20px; color: var(--sd-text); }
+.sd-content figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto; font-family: var(--sd-font); }
+.sd-content figcaption { margin-top: 8px; color: var(--sd-muted); font-size: .875rem; text-align: center; }
 .sd-offline { margin: 0 0 20px; padding: 12px 16px; border: 1px solid var(--sd-border); border-radius: 12px; background: var(--sd-surface); }
 .sd-offline p { margin: 0 0 8px; color: var(--sd-muted); font-size: .9rem; }
 .sd-offline pre { margin: 0; overflow-x: auto; white-space: pre-wrap; font: .85rem/1.6 var(--sd-mono); }

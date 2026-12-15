@@ -174,6 +174,17 @@ def check_openui(code, index, warnings):
         raise BuildError(f"{where}: not reachable from root, so it would not render: {', '.join(unused)}")
 
 
+def size_svg(tag, warnings):
+    """Give an inline <svg> its viewBox size, so CSS can shrink it on a phone but never blow it up."""
+    vb = re.search(r"""\bviewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["']""", tag)
+    if not vb:
+        warnings.append(f"svg has no viewBox, so it cannot scale to the screen: {tag[:60]}")
+        return tag
+    if re.search(r"\swidth\s*=", tag):
+        return tag
+    return tag[:4] + f' width="{vb.group(1)}" height="{vb.group(2)}"' + tag[4:]
+
+
 def extract_scripts(content, warnings):
     """Replace OpenUI blocks with placeholders so heading parsing never looks inside them."""
     blocks = []
@@ -305,6 +316,7 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
     if re.search(r"<(style|link|iframe|object|embed)\b|\son\w+\s*=", body, re.I):
         raise BuildError("the fragment cannot carry its own <style>, <link>, <iframe>, <object>, <embed> "
                          "or on* handlers; styling comes from the layout presets")
+    body = re.sub(r"<svg\b[^>]*>", lambda m: size_svg(m.group(0), warnings), body, flags=re.I)
     used = {"top", "sd-main", "sd-toc"}
     body, entries = process_outline(body, used, layout)
     body = restore_scripts(body, blocks)
@@ -451,6 +463,14 @@ md = MarkDownRenderer("첫 줄
                         'e = EntityList([{left: "k", right: "v"}], "small")\n'
                         'b = Buttons([Button("go")])</script>', "doc", "T", "a.html")
     assert any("Buttons does not suit" in w for w in stats.get("warnings", [])), stats
+
+    svg_block = '<script type="text/openui-lang">root = Card([TextContent("x")])</script>'
+    _, stats = build('<h2>a</h2><figure><svg width="300" height="80"><rect width="10" height="10"/></svg></figure>'
+                     + svg_block, "doc", "T", "a.html")
+    assert any("svg has no viewBox" in w for w in stats.get("warnings", [])), stats
+    page, stats = build('<h2>a</h2><figure><svg viewBox="0 0 300 80"><text>t</text></svg>'
+                        '<figcaption>c</figcaption></figure>' + svg_block, "doc", "T", "a.html")
+    assert "warnings" not in stats and '<svg width="300" height="80" viewBox="0 0 300 80">' in page, stats
 
     for layout in ("sections",):
         check(build(sample, layout, "T", "a.html")[0])

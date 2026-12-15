@@ -85,7 +85,7 @@
     try { localStorage.setItem("sd-theme", next); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
   });
 
-  // Highlight the heading being read, and open its branch of the tree.
+  // Highlight the heading being read.
   var links = {};
   Array.prototype.forEach.call(d.querySelectorAll(".sd-toc a[href^='#']"), function (a) {
     links[decodeURIComponent(a.getAttribute("href").slice(1))] = a;
@@ -94,13 +94,9 @@
   function activate(id) {
     var a = links[id];
     if (!a || a === current) return;
-    if (current) {
-      current.removeAttribute("aria-current");
-      Array.prototype.forEach.call(d.querySelectorAll(".sd-toc .sd-expanded"), function (li) { li.classList.remove("sd-expanded"); });
-    }
+    if (current) current.removeAttribute("aria-current");
     current = a;
     a.setAttribute("aria-current", "true");
-    for (var li = a.closest("li"); li; li = li.parentNode.closest("li")) li.classList.add("sd-expanded");
   }
   var heads = d.querySelectorAll(".sd-content h2[id], .sd-content h3[id], .sd-content h4[id], .sd-tab-panel[id]");
   if ("IntersectionObserver" in window && heads.length) {

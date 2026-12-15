@@ -42,7 +42,7 @@ Write in the language the user wrote in, unless they ask for another one.
 | Preset | When |
 |---|---|
 | `doc` | Default. One continuous document of a few sections. |
-| `sections` | Long material: roughly six or more top-level sections, or a document the reader will navigate rather than read top to bottom. Numbers the headings itself (do not write "1." in a heading), and adds a table of contents that opens only the branch being read and a back-to-top button. |
+| `sections` | Long material: roughly six or more top-level sections, or a document the reader will navigate rather than read top to bottom. Numbers the headings itself (do not write "1." in a heading) and adds a back-to-top button. |
 | `tabs` | The top level is a set of parallel views a reader picks between (per platform, per option, per audience, or topics the user asked to put in tabs). Each top-level section becomes a tab. |
 | `multi` | Only when the user asks to split into files ("put each item's details in its own file"). An index file plus one file per item, linked by a file bar and previous/next links. Each file stands on its own. |
 

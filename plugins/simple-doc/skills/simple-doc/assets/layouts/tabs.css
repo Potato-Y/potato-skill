@@ -15,6 +15,10 @@
 .sd-js .sd-tab-panel:not(.sd-active) { display: none; }
 .sd-tab-panel { scroll-margin-top: 80px; }
 .sd-tab-panel > h2:first-child { margin-top: 0; }
+@media (min-width: 960px) {
+  .sd-toc-collapsed .sd-tabbar { top: var(--sd-topbar-h); }
+  .sd-toc-collapsed .sd-tab-panel { scroll-margin-top: calc(var(--sd-topbar-h) + 72px); }
+}
 @media (max-width: 959px) {
   .sd-tabbar { top: var(--sd-topbar-h); }
   .sd-tab-panel { scroll-margin-top: calc(var(--sd-topbar-h) + 72px); }

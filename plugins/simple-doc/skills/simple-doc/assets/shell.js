@@ -62,13 +62,28 @@
     });
   }
 
-  // Mobile drawer.
+  // Contents panel: a drawer on phones, a column that can be hidden on desktops.
   var menu = d.querySelector(".sd-menu");
+  var hide = d.querySelector(".sd-toc-hide");
+  var desktop = window.matchMedia("(min-width: 960px)");
   function setOpen(open) {
     body.classList.toggle("sd-toc-open", open);
     if (menu) menu.setAttribute("aria-expanded", open ? "true" : "false");
   }
-  if (menu) menu.addEventListener("click", function () { setOpen(!body.classList.contains("sd-toc-open")); });
+  function setCollapsed(collapsed) {
+    body.classList.toggle("sd-toc-collapsed", collapsed);
+    if (menu) menu.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    var next = collapsed ? menu : hide;
+    if (next) next.focus();
+  }
+  if (menu) menu.addEventListener("click", function () {
+    if (desktop.matches) setCollapsed(false);
+    else setOpen(!body.classList.contains("sd-toc-open"));
+  });
+  if (hide) hide.addEventListener("click", function () {
+    if (desktop.matches) setCollapsed(true);
+    else setOpen(false);
+  });
   var backdrop = d.querySelector(".sd-backdrop");
   if (backdrop) backdrop.addEventListener("click", function () { setOpen(false); });
   d.addEventListener("keydown", function (e) { if (e.key === "Escape") setOpen(false); });

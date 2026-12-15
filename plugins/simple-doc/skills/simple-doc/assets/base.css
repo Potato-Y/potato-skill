@@ -83,12 +83,13 @@ a { color: var(--sd-accent); }
 .sd-toc-title { flex: 1; min-width: 0; color: var(--sd-text); font-weight: 700; font-size: 1rem; text-decoration: none; }
 
 /* theme button: data-openui-theme on <html> forces OpenUI's light or dark theme; without it the system setting applies */
-.sd-theme {
+.sd-theme, .sd-toc-hide {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 32px; height: 32px; padding: 0; border: 1px solid var(--sd-border); border-radius: 8px;
   background: transparent; color: var(--sd-muted); cursor: pointer;
 }
-.sd-theme:hover { background: var(--sd-sunk); color: var(--sd-text); }
+.sd-theme:hover, .sd-toc-hide:hover { background: var(--sd-sunk); color: var(--sd-text); }
+html:not(.sd-js) .sd-toc-hide { display: none; }
 .sd-icon-sun { display: none; }
 html[data-openui-theme="dark"] .sd-icon-sun { display: block; }
 html[data-openui-theme="dark"] .sd-icon-moon { display: none; }
@@ -133,8 +134,13 @@ html:root[data-openui-theme="dark"] {
 .sd-toc a:hover { background: var(--sd-sunk); }
 .sd-toc a[aria-current="true"] { color: var(--sd-accent); background: var(--sd-sunk); }
 
-/* mobile top bar and drawer */
-.sd-topbar, .sd-backdrop { display: none; }
+/* top bar: shown on phones, and on desktops while the contents panel is hidden */
+.sd-topbar {
+  position: sticky; top: 0; z-index: 30;
+  display: none; align-items: center; gap: 12px; height: var(--sd-topbar-h); padding: 0 16px;
+  border-bottom: 1px solid var(--sd-border); background: var(--sd-surface);
+}
+.sd-backdrop { display: none; }
 .sd-menu {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
   border: 1px solid var(--sd-border); border-radius: 999px;
@@ -149,14 +155,16 @@ html:root[data-openui-theme="dark"] {
   box-shadow: 0 2px 8px rgba(0, 0, 0, .08);
 }
 
+@media (min-width: 960px) {
+  .sd-toc-collapsed .sd-layout { display: block; }
+  .sd-toc-collapsed .sd-toc { display: none; }
+  .sd-js .sd-toc-collapsed .sd-topbar { display: flex; }
+  .sd-toc-collapsed .sd-main h2, .sd-toc-collapsed .sd-main h3, .sd-toc-collapsed .sd-main h4 { scroll-margin-top: calc(var(--sd-topbar-h) + 16px); }
+}
 
 @media (max-width: 959px) {
   .sd-layout { display: block; }
-  .sd-topbar {
-    position: sticky; top: 0; z-index: 30;
-    display: flex; align-items: center; gap: 12px; height: var(--sd-topbar-h); padding: 0 16px;
-    border-bottom: 1px solid var(--sd-border); background: var(--sd-surface);
-  }
+  .sd-js .sd-topbar { display: flex; }
   .sd-main { padding: 24px 16px 80px; }
   .sd-main h2, .sd-main h3, .sd-main h4 { scroll-margin-top: calc(var(--sd-topbar-h) + 16px); }
   .sd-header h1 { font-size: 1.6rem; }
@@ -172,7 +180,6 @@ html:root[data-openui-theme="dark"] {
   }
   .sd-toc-open .sd-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .35); }
   html:not(.sd-js) .sd-toc { position: static; width: auto; transform: none; box-shadow: none; border-right: 0; border-bottom: 1px solid var(--sd-border); }
-  html:not(.sd-js) .sd-topbar { display: none; }
 }
 
 @media print {

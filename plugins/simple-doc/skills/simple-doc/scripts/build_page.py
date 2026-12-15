@@ -30,10 +30,10 @@ OPENUI_CSS = (OPENUI_BASE + "openui-styles.css",
 
 LABELS = {
     "ko": {"toc": "목차", "skip": "본문으로 건너뛰기", "top": "맨 위로", "prev": "이전", "next": "다음",
-           "files": "문서 목록", "theme": "다크/라이트 모드 전환",
+           "files": "문서 목록", "theme": "다크/라이트 모드 전환", "hide": "목차 닫기",
            "offline": "본문을 표시하려면 인터넷 연결이 필요합니다. 아래는 본문의 원본입니다."},
     "en": {"toc": "Contents", "skip": "Skip to content", "top": "Back to top", "prev": "Previous", "next": "Next",
-           "files": "Documents", "theme": "Switch dark/light mode",
+           "files": "Documents", "theme": "Switch dark/light mode", "hide": "Hide contents",
            "offline": "The body needs an internet connection to display. Its source is shown below."},
 }
 
@@ -67,6 +67,11 @@ AVOID_COMPONENTS = {
 LITERALS = {"true", "false", "null"}
 
 
+HIDE_ICON = (
+    '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M16 15l-3-3 3-3"/></svg>'
+)
 # The theme button shows the moon in light mode and the sun in dark mode (see base.css).
 THEME_ICONS = (
     '<svg class="sd-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" '
@@ -365,7 +370,7 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
 <a class="sd-skip" href="#sd-main">{labels['skip']}</a>
 <div class="sd-topbar"><button class="sd-menu" type="button" aria-controls="sd-toc" aria-expanded="false">&#9776; {labels['toc']}</button><span class="sd-topbar-title">{t}</span></div>
 <div class="sd-layout">
-<nav id="sd-toc" class="sd-toc" aria-label="{labels['toc']}"><div class="sd-toc-head"><a class="sd-toc-title" href="#top">{t}</a><button class="sd-theme" type="button" aria-label="{labels['theme']}" title="{labels['theme']}">{THEME_ICONS}</button></div>{build_toc(entries)}</nav>
+<nav id="sd-toc" class="sd-toc" aria-label="{labels['toc']}"><div class="sd-toc-head"><a class="sd-toc-title" href="#top">{t}</a><button class="sd-theme" type="button" aria-label="{labels['theme']}" title="{labels['theme']}">{THEME_ICONS}</button><button class="sd-toc-hide" type="button" aria-controls="sd-toc" aria-label="{labels['hide']}" title="{labels['hide']}">{HIDE_ICON}</button></div>{build_toc(entries)}</nav>
 <main id="sd-main" class="sd-main">
 <header class="sd-header" id="top"><h1>{t}</h1>{sub}<p class="sd-meta">{html.escape(date)}</p></header>
 {nav_html}{tabbar}
@@ -449,6 +454,7 @@ md = MarkDownRenderer("첫 줄
         assert OPENUI_JS[1] in page and OPENUI_CSS[1] in page, "pinned CDN tags missing"
         assert 'name="viewport"' in page
         assert 'class="sd-theme"' in page and 'data-openui-theme' in page, "theme button missing"
+        assert 'class="sd-toc-hide"' in page, "hide-contents button missing"
 
     page, stats = build(sample, "doc", "T", "a.html", date="2026-01-01")
     check(page)

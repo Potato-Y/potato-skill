@@ -53,6 +53,22 @@ enabled = true
 enabled = true
 ```
 
+### Antigravity CLI
+
+저장소의 플러그인을 한 번에 모두 설치합니다.
+
+```
+agy plugin install https://github.com/Potato-Y/potato-skill
+```
+
+하나만 설치하려면 해당 플러그인 디렉터리의 URL을 지정합니다.
+
+```
+agy plugin install https://github.com/Potato-Y/potato-skill/tree/main/plugins/simple-doc
+```
+
+`simple-doc@potato-skill`처럼 마켓플레이스 이름을 붙이는 형식은 지원하지 않습니다. 설치 결과는 `agy plugin list`로 확인합니다.
+
 ## herdr-review 사용 전 준비
 
 - herdr-core의 `hc` CLI가 설치되어 있어야 합니다.

@@ -89,11 +89,12 @@ a { color: var(--sd-accent); }
 .sd-subtitle { margin: 8px 0 0; color: var(--sd-muted); font-size: 1.05rem; }
 .sd-meta { margin: 12px 0 0; color: var(--sd-muted); font-size: .85rem; }
 
-/* headings that structure the document (and the table of contents) */
-.sd-main h2, .sd-main h3, .sd-main h4 { scroll-margin-top: 24px; line-height: 1.35; letter-spacing: -.01em; }
-.sd-main h2 { margin: 56px 0 16px; padding-bottom: 8px; font-size: 1.5rem; border-bottom: 1px solid var(--sd-border); }
-.sd-main h3 { margin: 36px 0 12px; font-size: 1.2rem; }
-.sd-main h4 { margin: 28px 0 10px; font-size: 1.05rem; color: var(--sd-muted); }
+/* headings that structure the document (and the table of contents). The build gives each an id;
+   headings OpenUI renders inside a block (accordion titles, markdown ##) have none and keep OpenUI's style. */
+.sd-main h2[id], .sd-main h3[id], .sd-main h4[id] { scroll-margin-top: 24px; line-height: 1.35; letter-spacing: -.01em; }
+.sd-main h2[id] { margin: 56px 0 16px; padding-bottom: 8px; font-size: 1.5rem; border-bottom: 1px solid var(--sd-border); }
+.sd-main h3[id] { margin: 36px 0 12px; font-size: 1.2rem; }
+.sd-main h4[id] { margin: 28px 0 10px; font-size: 1.05rem; color: var(--sd-muted); }
 .sd-content > section:first-child > h2:first-child { margin-top: 0; }
 .sd-content p { margin: 0 0 12px; }
 
@@ -210,14 +211,14 @@ html:root[data-openui-theme="dark"] {
   .sd-toc-collapsed .sd-layout { display: block; }
   .sd-toc-collapsed .sd-toc { display: none; }
   .sd-js .sd-toc-collapsed .sd-topbar { display: flex; }
-  .sd-toc-collapsed .sd-main h2, .sd-toc-collapsed .sd-main h3, .sd-toc-collapsed .sd-main h4 { scroll-margin-top: calc(var(--sd-topbar-h) + 16px); }
+  .sd-toc-collapsed .sd-main h2[id], .sd-toc-collapsed .sd-main h3[id], .sd-toc-collapsed .sd-main h4[id] { scroll-margin-top: calc(var(--sd-topbar-h) + 16px); }
 }
 
 @media (max-width: 959px) {
   .sd-layout { display: block; }
   .sd-js .sd-topbar { display: flex; }
   .sd-main { padding: 24px 16px 80px; }
-  .sd-main h2, .sd-main h3, .sd-main h4 { scroll-margin-top: calc(var(--sd-topbar-h) + 16px); }
+  .sd-main h2[id], .sd-main h3[id], .sd-main h4[id] { scroll-margin-top: calc(var(--sd-topbar-h) + 16px); }
   .sd-header h1 { font-size: 1.6rem; }
   .sd-toc {
     position: fixed; top: 0; left: 0; bottom: 0; z-index: 40; height: auto;

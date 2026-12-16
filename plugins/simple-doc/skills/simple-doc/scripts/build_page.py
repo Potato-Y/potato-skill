@@ -180,14 +180,16 @@ def check_openui(code, index, warnings):
 
 
 def size_svg(tag, warnings):
-    """Give an inline <svg> its viewBox size, so CSS can shrink it on a phone but never blow it up."""
+    """Give an inline <svg> its viewBox size in rem (16 units = 1rem), so its labels match the body text
+    and CSS can shrink it on a phone but never blow it up."""
     vb = re.search(r"""\bviewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["']""", tag)
     if not vb:
         warnings.append(f"svg has no viewBox, so it cannot scale to the screen: {tag[:60]}")
         return tag
     if re.search(r"\swidth\s*=", tag):
         return tag
-    return tag[:4] + f' width="{vb.group(1)}" height="{vb.group(2)}"' + tag[4:]
+    w, h = (f"{float(v) / 16:g}rem" for v in vb.groups())
+    return tag[:4] + f' width="{w}" height="{h}"' + tag[4:]
 
 
 def extract_scripts(content, warnings):
@@ -476,7 +478,7 @@ md = MarkDownRenderer("첫 줄
     assert any("svg has no viewBox" in w for w in stats.get("warnings", [])), stats
     page, stats = build('<h2>a</h2><figure><svg viewBox="0 0 300 80"><text>t</text></svg>'
                         '<figcaption>c</figcaption></figure>' + svg_block, "doc", "T", "a.html")
-    assert "warnings" not in stats and '<svg width="300" height="80" viewBox="0 0 300 80">' in page, stats
+    assert "warnings" not in stats and '<svg width="18.75rem" height="5rem" viewBox="0 0 300 80">' in page, stats
 
     for layout in ("sections",):
         check(build(sample, layout, "T", "a.html")[0])

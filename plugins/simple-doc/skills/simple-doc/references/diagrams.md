@@ -41,9 +41,9 @@ picture in their head.
 </figure>
 ```
 
-- `viewBox` is required. The build copies its size into `width`/`height`,
-  so the diagram keeps its natural size on a desktop and only shrinks on a
-  narrow screen. Do not set `width="100%"`: it blows small diagrams up.
+- `viewBox` is required. The build sets `width`/`height` from it (16 units
+  = 1rem), so 16-unit labels match the body text on a desktop and the
+  diagram only shrinks on a narrow screen. Do not set `width="100%"`: it blows small diagrams up.
 - `role="img"` with a `<title>` gives screen readers a description.
 - Ids inside the SVG (`<title>`, `<marker>`) share the page with heading
   ids and with other diagrams. Prefix them per diagram: `d1-title`,

@@ -18,6 +18,50 @@ html:root {
   color-scheme: light dark;
 }
 
+/* Text size. The one knob is html's font-size: the shell is in rem, and OpenUI's text tokens, which are
+   fixed in px, are restated here in the same proportions in rem so the OpenUI body follows it too.
+   :root:root outranks OpenUI's dark theme rules, which set the same tokens again. */
+html { font-size: 90%; }
+html:root:root {
+  --openui-text-body-xs: 400 .75rem/1.5 var(--sd-font);
+  --openui-text-body-xs-heavy: 560 .75rem/1.5 var(--sd-font);
+  --openui-text-body-sm: 400 .875rem/1.5 var(--sd-font);
+  --openui-text-body-sm-heavy: 560 .875rem/1.5 var(--sd-font);
+  --openui-text-body-default: 400 1rem/1.5 var(--sd-font);
+  --openui-text-body-default-heavy: 560 1rem/1.5 var(--sd-font);
+  --openui-text-body-lg: 400 1.125rem/1.5 var(--sd-font);
+  --openui-text-body-lg-heavy: 560 1.125rem/1.5 var(--sd-font);
+  --openui-text-heading-xs: 600 1rem/1.25 var(--sd-font);
+  --openui-text-heading-sm: 600 1.125rem/1.25 var(--sd-font);
+  --openui-text-heading-md: 600 1.5rem/1.1 var(--sd-font);
+  --openui-text-heading-lg: 600 1.75rem/1.1 var(--sd-font);
+  --openui-text-heading-xl: 700 2rem/1.1 var(--sd-font);
+  --openui-text-label-xs: 400 .75rem/1.25 var(--sd-font);
+  --openui-text-label-xs-heavy: 560 .75rem/1.25 var(--sd-font);
+  --openui-text-label-sm: 400 .875rem/1.25 var(--sd-font);
+  --openui-text-label-sm-heavy: 560 .875rem/1.25 var(--sd-font);
+  --openui-text-label-default: 400 1rem/1.25 var(--sd-font);
+  --openui-text-label-default-heavy: 560 1rem/1.25 var(--sd-font);
+  --openui-text-label-lg: 400 1.125rem/1.25 var(--sd-font);
+  --openui-text-label-lg-heavy: 560 1.125rem/1.25 var(--sd-font);
+  --openui-text-numbers-xs: 400 .75rem/1.5 var(--sd-font);
+  --openui-text-numbers-xs-heavy: 560 .75rem/1.5 var(--sd-font);
+  --openui-text-numbers-sm: 400 .875rem/1.5 var(--sd-font);
+  --openui-text-numbers-sm-heavy: 560 .875rem/1.5 var(--sd-font);
+  --openui-text-numbers-default: 400 1rem/1.5 var(--sd-font);
+  --openui-text-numbers-default-heavy: 560 1rem/1.5 var(--sd-font);
+  --openui-text-numbers-lg: 400 1.125rem/1.5 var(--sd-font);
+  --openui-text-numbers-lg-heavy: 560 1.125rem/1.5 var(--sd-font);
+  --openui-text-numbers-heading-sm: 600 1.125rem/1.25 var(--sd-font);
+  --openui-text-numbers-heading-md: 600 1.5rem/1.1 var(--sd-font);
+  --openui-text-numbers-heading-lg: 600 1.75rem/1.1 var(--sd-font);
+  --openui-text-numbers-heading-xl: 600 2rem/1.1 var(--sd-font);
+  --openui-text-code-sm: 400 .75rem/1.5 var(--sd-mono);
+  --openui-text-code-sm-heavy: 700 .75rem/1.5 var(--sd-mono);
+  --openui-text-code-default: 400 .875rem/1.5 var(--sd-mono);
+  --openui-text-code-default-heavy: 700 .875rem/1.5 var(--sd-mono);
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -25,7 +69,7 @@ body {
   margin: 0;
   background: var(--sd-bg);
   color: var(--sd-text);
-  font: 16px/1.7 var(--sd-font);
+  font: 1rem/1.7 var(--sd-font);
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -63,6 +107,8 @@ a { color: var(--sd-accent); }
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+/* CodeBlock sets 13px inline on the box and its <code>; restate it in rem so it follows html's font-size */
+.openui-code-block-wrapper [style*="font-size: 13px"] { font-size: .8125rem !important; }
 /* OpenUI hides the horizontal scrollbar of a wide table; show a thin one so readers see there is more */
 .openui-scrollable-table-scroll-container { scrollbar-width: thin; scrollbar-color: var(--sd-muted) transparent; }
 .openui-scrollable-table-scroll-container::-webkit-scrollbar { display: block; height: 8px; }

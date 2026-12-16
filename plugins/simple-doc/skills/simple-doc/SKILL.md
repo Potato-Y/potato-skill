@@ -51,6 +51,37 @@ attached to a message or dropped anywhere without broken links. Split only on
 request, and then follow what the user described (per item, per chapter, an
 overview plus details) rather than a fixed scheme.
 
+### Images and attachments
+
+When the document needs images and the user has not said how to deliver them,
+ask before building:
+
+- **One file**: images are embedded in the HTML. Best for sending to people.
+- **Separate files**: images stay in an asset folder next to the HTML.
+  Recommend this when an AI agent will read the document, because embedded
+  image data floods its context, or when the document also has attachments.
+
+If you cannot ask, embed the images. Other attachments (PDF, CSV, ZIP) always
+go in the asset folder, without asking.
+
+The asset folder sits in the same directory as the HTML file and is named
+after it: `search-test.html` uses `search-test-asset/`. With `multi`, each
+page has its own folder.
+
+- Copy in only the files the document uses, and do not overwrite a file there
+  that the document does not already use.
+- Give files short, descriptive names without spaces: a space breaks the link.
+- Refer to them by relative path. Images go in a `<figure>` (section 3);
+  attachments are markdown links in `MarkDownRenderer`
+  (`[data.csv](search-test-asset/data.csv)`).
+- When an update drops a file from the document, delete it from the asset
+  folder, so it is not passed on by accident. Before building, note which
+  asset files the current HTML links to. After the new build succeeds, delete
+  those that no page links to any more, and tell the user which ones.
+- Ask before deleting a file that may be the only copy. Leave files the
+  document never linked to, and mention them: the user may have put them there.
+- Never delete anything outside the asset folder.
+
 ## 3. Write the content fragment
 
 Read `references/openui-lang.md` before writing blocks. It lists the
@@ -81,7 +112,7 @@ root = Card([Table([Col("Tool", ["claude", "grok"]), Col("Effort", ["high", "med
 - **Structure is HTML, body is OpenUI.** `<section>` with `<h2>`, `<h3>`,
   `<h4>` gives the document its outline, and the table of contents is built
   from those headings. Everything the reader reads goes in
-  `<script type="text/openui-lang">` blocks, except diagrams (below).
+  `<script type="text/openui-lang">` blocks, except diagrams and images (below).
   Headings inside OpenUI
   (`CardHeader`) never reach the table of contents, so do not use them for
   structure.
@@ -101,6 +132,8 @@ root = Card([Table([Col("Tool", ["claude", "grok"]), Col("Effort", ["high", "med
   overlap. Numbers still go in OpenUI charts, and a straight sequence of
   steps in `Steps`; a diagram earns its place only when the shape of the
   relationships is the point.
+- **Images** (screenshots, photos) go in a `<figure>`, outside any OpenUI
+  block. See "Add images" below.
 - `tabs` preset: make each top-level section a tab with
   `<section data-tab="Label">`. At least two are needed.
 - `multi` preset: write one fragment per file. Link between files with
@@ -111,6 +144,50 @@ root = Card([Table([Col("Tool", ["claude", "grok"]), Col("Effort", ["high", "med
   This holds inside an `<svg>` too.
 
 Put fragments in a temporary directory, not next to the output.
+
+### Add images
+
+Use PNG, JPEG, WebP or GIF files; download a remote image first. Look at every
+image before using it, and leave out any that shows private data.
+
+If ImageMagick (`magick`) or Pillow is already installed, convert PNG and JPEG
+to WebP in the temporary directory, and keep whichever file is smaller. Do not
+install a tool for this; without one, use the original.
+
+```bash
+magick shot.png -strip -define webp:lossless=true shot.webp                  # screenshot: text stays sharp
+magick photo.jpg -auto-orient -resize '1600x>' -strip -quality 80 photo.webp # photo
+```
+
+```html
+<figure>
+  <img src="search-test-asset/shot.webp" alt="What the image shows" style="display:block;max-width:100%;height:auto;margin:0 auto">
+  <figcaption>Caption the reader sees</figcaption>
+</figure>
+```
+
+Put what matters in the image in `alt` or the text, for readers that cannot
+see it. Keep the `style`: without it a large image overflows a phone.
+
+For **separate files**, `src` is the relative path, as above. For **one file**,
+write `src="@@/path/to/shot.webp@@"` instead, then swap in the image data and
+pass the new file to `--in`:
+
+```bash
+python3 - content.html content.embedded.html <<'E'
+import base64, pathlib, re, sys
+def uri(m):
+    f = pathlib.Path(m[1])
+    ext = f.suffix.lower()[1:].replace("jpg", "jpeg")
+    return f'src="data:image/{ext};base64,{base64.b64encode(f.read_bytes()).decode()}"'
+src, out = map(pathlib.Path, sys.argv[1:])
+out.write_text(re.sub('src="@@(.+?)@@"', uri, src.read_text("utf-8")), "utf-8")
+E
+```
+
+Never type or read the base64 yourself: edit the fragment with the `@@` paths
+and run this again. To read a page that already has embedded images, strip
+them first: `sed -E 's/data:image[^"]+/[image]/g' page.html`.
 
 ## 4. Build
 
@@ -148,8 +225,13 @@ If a browser tool is available, open the file, look at it at a phone width
 against `references/openui-lang.md`, because a wrong argument order drops
 content without failing the build.
 
+The build does not check images. Make sure every relative `src` and link
+points to a file that exists, and that no `src="@@` is left in the output.
+
 Tell the user, briefly:
 - the file path (or paths for `multi`) and the size,
+- the asset folder, if there is one: it has to be moved or sent together with
+  the HTML; and any file you deleted from it,
 - the preset you chose, in one line, when it was not the default,
 - that the body loads the OpenUI library (about 900 KB, cached after the first
   visit) from a CDN, so the reader needs an internet connection; offline, the

@@ -97,7 +97,7 @@ only for small local groupings inside one block.
 |---|---|
 | `Tabs(items: TabItem[])` with `TabItem(value: string, trigger: string, content: Component[])` | Alternatives side by side, such as the same command for three operating systems. `value` is a unique id, `trigger` the label. |
 | `Accordion(items: AccordionItem[])` with `AccordionItem(value: string, trigger: string, content: Component[])` | Optional detail the reader can open: FAQ, long logs. |
-| `ImageBlock(src: string, alt?: string)` | An image by URL. Only a URL the user gave or a public URL you know exists; never embed large data URIs. |
+| `ImageBlock(src: string, alt?: string)` | Do not use it for document images: it crops them, and a remote URL can break later. Put images in a `<figure>` instead (see "Add images" in SKILL.md). |
 
 ## 3. Components to avoid
 

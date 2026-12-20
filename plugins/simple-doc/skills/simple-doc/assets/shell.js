@@ -35,6 +35,17 @@
         }
       }));
     });
+    // React mounts the blocks later, and Tabs or Accordion can mount a CodeBlock on demand.
+    if (O) new MutationObserver(labelCopyButtons).observe(body, { childList: true, subtree: true });
+  }
+
+  // CodeBlock's copy button: base.css shows data-lang, the block's language, in place of the icon.
+  function labelCopyButtons() {
+    Array.prototype.forEach.call(d.querySelectorAll(".openui-code-block-copy-button:not([data-lang])"), function (b) {
+      var code = b.parentNode.querySelector("code");
+      var m = code && /(?:^|\s)language-(\S+)/.exec(code.className);
+      if (m) b.setAttribute("data-lang", m[1]);
+    });
   }
 
   // Tabs: a link to any element inside a tab panel opens that panel first.

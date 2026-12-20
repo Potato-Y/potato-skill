@@ -110,6 +110,41 @@ a { color: var(--sd-accent); }
 }
 /* CodeBlock sets 13px inline on the box and its <code>; restate it in rem so it follows html's font-size */
 .openui-code-block-wrapper [style*="font-size: 13px"] { font-size: .8125rem !important; }
+/* CodeBlock's inline #1e1e1e background matches the dark page, so darken it and add an edge to set it apart */
+.openui-code-block-wrapper .openui-code-block-syntax-highlighter {
+  background: #131417 !important;
+  border: 1px solid rgba(255, 255, 255, .16);
+}
+/* Copy button: always shown, labelled with the block's language (data-lang from shell.js) in place of the icon.
+   The block is dark in both themes, so the colors are fixed instead of following the theme. */
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button {
+  opacity: 1;
+  width: auto;
+  height: 26px;
+  padding: 0 10px;
+  gap: 4px;
+  font: 500 .75rem/1 var(--sd-mono);
+  color: #e4e6ea;
+  background: #2b2e35;
+  border-color: rgba(255, 255, 255, .32);
+  box-shadow: none;
+}
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button .openui-icon-button-icon { display: none; }
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button::before { content: attr(data-lang); }
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button:not([data-lang])::before { content: "copy"; }
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button:hover {
+  color: #fff;
+  background: #3b3f48;
+  border-color: rgba(255, 255, 255, .55);
+}
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button:focus-visible { outline-color: #8ab4f8; }
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button.openui-code-block-copy-button-copied {
+  color: #86efac;
+  background: #173527;
+  border-color: #2f7a52;
+}
+/* the check mark comes after the label in the DOM; order puts it first */
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-code-block-copy-button-copied::after { content: "\2713"; order: -1; }
 /* OpenUI hides the horizontal scrollbar of a wide table; show a thin one so readers see there is more */
 .openui-scrollable-table-scroll-container { scrollbar-width: thin; scrollbar-color: var(--sd-muted) transparent; }
 .openui-scrollable-table-scroll-container::-webkit-scrollbar { display: block; height: 8px; }

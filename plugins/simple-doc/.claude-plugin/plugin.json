@@ -1,6 +1,6 @@
 {
   "name": "simple-doc",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Writes what the user asked for as a small, shareable, responsive HTML document: OpenUI-rendered body, a tree table of contents on the left, and layout presets (single page, long sections, tabs, or split files) that keep every result in one consistent style.",
   "author": {
     "name": "Potato-Y"

@@ -406,6 +406,7 @@ def main(argv=None):
     ap.add_argument("--in", dest="src", help="content fragment file")
     ap.add_argument("--out", help="output .html path")
     ap.add_argument("--nav", action="append", default=[], help="multi only: file=label, once per file, in order")
+    ap.add_argument("--no-check", action="store_true", help="skip the browser check (check_page.py)")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args(argv)
     if a.self_test:
@@ -421,9 +422,13 @@ def main(argv=None):
         return 1
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
-    size = out.stat().st_size
-    print(json.dumps({"out": str(out.resolve()), "bytes": size, "layout": a.layout, **stats}, ensure_ascii=False))
-    return 0
+    result = {"out": str(out.resolve()), "bytes": out.stat().st_size, "layout": a.layout, **stats}
+    if not a.no_check:
+        sys.dont_write_bytecode = True
+        from check_page import check
+        result["check"] = {k: v for k, v in check([out])[0].items() if k != "file"}
+    print(json.dumps(result, ensure_ascii=False))
+    return 1 if result.get("check", {}).get("ok") is False else 0
 
 
 def self_test():
@@ -522,7 +527,7 @@ md = MarkDownRenderer("첫 줄
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp, "c.html")
         src.write_text(sample, encoding="utf-8")
-        assert main(["--title", "T", "--in", str(src), "--out", str(Path(tmp, "o.html"))]) == 0
+        assert main(["--title", "T", "--in", str(src), "--out", str(Path(tmp, "o.html")), "--no-check"]) == 0
     print("self-test passed")
     return 0
 

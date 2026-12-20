@@ -152,4 +152,4 @@ two arrows from the bottom edge of the source box.
 - [ ] no hex colors for text, lines or boxes; `currentColor` or `var(--sd-...)` in `style`
 - [ ] every box sized from its longest label; every label inside the viewBox
 - [ ] arrows from edge to edge
-- [ ] if a browser tool is available: look at the page at about 390 px wide and in dark mode
+- [ ] after the build: look at the image from `check_page.py page.html --figures out.png` (390 px wide, light and dark)

@@ -17,8 +17,9 @@ adds the shell, the styles, the table of contents and the pinned OpenUI
 bundle. Keeping the shell and styles in one place is what makes every
 document look the same, whichever layout it uses.
 
-Script: `B="<this skill's base directory>/scripts/build_page.py"`. It needs
-only Python 3.
+Scripts: `B="<this skill's base directory>/scripts/build_page.py"` and
+`C="<this skill's base directory>/scripts/check_page.py"`. They need only
+Python 3, plus Chrome, Chromium or Edge for the check in step 5.
 
 ## 1. Gather the content
 
@@ -212,18 +213,40 @@ done
 ```
 
 The script prints JSON with the output path, its size in bytes, the number
-of headings and blocks, and any `warnings`. On an error (an unknown
+of headings and blocks, any `warnings`, and `check`, the browser check of
+step 5. On an error (an unknown
 component, an undefined name, a statement `root` never reaches, a broken
 fragment) it prints `error: ...` and writes nothing: fix the fragment and run
 it again. Treat a warning as a reason to rethink that block.
 
 ## 5. Check and report
 
-If a browser tool is available, open the file, look at it at a phone width
-(about 390px) and a desktop width, and check the console for
-`[simple-doc] OpenUI block N` errors. Without a browser, re-read each block
-against `references/openui-lang.md`, because a wrong argument order drops
-content without failing the build.
+After writing the file, the build opens it in headless Chrome and reports
+under `check` (about two seconds; `--no-check` turns it off):
+
+```json
+"check": {"ok": false, "console_errors": ["[simple-doc] OpenUI block 2: Col t /label field ..."],
+  "empty_blocks": 1, "overflow": [{"width": 390, "scroll_width": 616, "elements": ["p (in #overview)"]}],
+  "figures": 1}
+```
+
+- `ok: false`: the build exits 1 and keeps the file. Fix what the check
+  names and build again. `console_errors` name the OpenUI block (N counts
+  from the top of the page), `empty_blocks` counts blocks that rendered
+  nothing, and `overflow` names what makes the page wider than a phone (390)
+  or a desktop (1280). Tables and code that scroll in their own box are fine.
+- Some mistakes render without an error: `CodeBlock` with the language and
+  the code swapped, a `Series` with fewer values than labels, `Col` arrays of
+  different lengths. Check those in the fragment yourself.
+- `figures` above zero: shoot the figures alone, at phone width with light
+  on the left and dark on the right, and look at the image:
+  `python3 "$C" page.html --figures /tmp/simple-doc/figures.png`
+- `ok: null` with `skipped`: no browser was found or the OpenUI bundle could
+  not load. Re-read each block against `references/openui-lang.md`, because a
+  wrong argument order drops content without failing the build; if a browser
+  tool is available, look at the page at about 390px and at desktop width.
+- Shoot the whole page only when the user asks to see it:
+  `python3 "$C" page.html --shot out.png --width 390 --theme dark`.
 
 The build does not check images. Make sure every relative `src` and link
 points to a file that exists, and that no `src="@@` is left in the output.

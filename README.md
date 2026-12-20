@@ -95,6 +95,7 @@ agy plugin install https://github.com/Potato-Y/potato-skill/tree/main/plugins/si
 - 다크/라이트 모드는 시스템 설정을 따르며, 사이드바의 아이콘 버튼으로 바꿀 수 있습니다. 고른 모드는 브라우저에 저장됩니다.
 - 좌측 목차는 모든 항목이 펼쳐진 상태로 표시되며, PC에서도 사이드바의 버튼으로 접고 상단의 목차 버튼으로 다시 열 수 있습니다.
 - 본문은 OpenUI 브라우저 번들(약 900KB, CDN에서 버전 고정과 무결성 검증 후 로드)로 렌더링하므로, 문서를 열 때 인터넷 연결이 필요합니다. HTML 파일 자체는 수십 KB 수준이며, 이미지를 내장하면 그만큼 커집니다.
+- 빌드가 끝나면 Chrome, Chromium 또는 Edge로 페이지를 열어 콘솔 오류, 내용이 비어 있는 블록, 휴대폰(390px)과 데스크톱 너비에서 가로로 넘치는 요소를 자동으로 검사합니다. 브라우저가 없으면 검사를 건너뛰고 문서는 그대로 만듭니다.
 - Python 3가 필요합니다.
 
 ## 저장소 구조
@@ -113,3 +114,5 @@ plugins/<플러그인>/
 1. `plugins/<플러그인>/` 아래에 두 매니페스트와 `skills/` 디렉터리를 만듭니다.
 2. `.claude-plugin/marketplace.json`과 `.agents/plugins/marketplace.json`의 `plugins` 배열에 항목을 추가합니다.
 3. `claude plugin validate .`과 `grok plugin validate plugins/<플러그인>`으로 검증합니다.
+
+simple-doc의 CSS나 JS를 수정했다면 `plugins/simple-doc/skills/simple-doc/scripts/check_page.py 페이지.html --shot 결과.png --theme dark`처럼 라이트와 다크 테마의 페이지 스크린샷을 각각 찍어 확인합니다.

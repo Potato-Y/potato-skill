@@ -13,14 +13,15 @@
 .sd-tabbar a:hover { background: var(--sd-sunk); }
 .sd-tabbar a[aria-selected="true"] { color: var(--sd-surface); background: var(--sd-text); }
 .sd-js .sd-tab-panel:not(.sd-active) { display: none; }
-.sd-tab-panel { scroll-margin-top: 80px; }
+/* a linked tab or heading stops below the sticky tab bar */
+.sd-tab-panel, .sd-tab-panel :is(h2, h3, h4)[id] { scroll-margin-top: 80px; }
 .sd-tab-panel > h2:first-child { margin-top: 0; }
 @media (min-width: 960px) {
   .sd-toc-collapsed .sd-tabbar { top: var(--sd-topbar-h); }
-  .sd-toc-collapsed .sd-tab-panel { scroll-margin-top: calc(var(--sd-topbar-h) + 72px); }
+  .sd-toc-collapsed .sd-tab-panel, .sd-toc-collapsed .sd-tab-panel :is(h2, h3, h4)[id] { scroll-margin-top: calc(var(--sd-topbar-h) + 72px); }
 }
 @media (max-width: 959px) {
   .sd-tabbar { top: var(--sd-topbar-h); }
-  .sd-tab-panel { scroll-margin-top: calc(var(--sd-topbar-h) + 72px); }
+  .sd-tab-panel, .sd-tab-panel :is(h2, h3, h4)[id] { scroll-margin-top: calc(var(--sd-topbar-h) + 72px); }
 }
 @media print { .sd-tab-panel { display: block !important; } }

@@ -37,6 +37,21 @@
     });
     // React mounts the blocks later, and Tabs or Accordion can mount a CodeBlock on demand.
     if (O) new MutationObserver(labelCopyButtons).observe(body, { childList: true, subtree: true });
+    holdTarget();
+  }
+
+  // A link to page.html#heading: the browser scrolls there before the blocks render, and they then push the
+  // heading away. Keep it in place while the page grows, until the reader scrolls.
+  function holdTarget() {
+    var t = target();
+    if (!t || !window.ResizeObserver) return;
+    var ro = new ResizeObserver(function () { t.scrollIntoView({ behavior: "instant" }); });
+    var stop = function () { ro.disconnect(); };
+    ro.observe(d.querySelector(".sd-content"));
+    ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (type) {
+      window.addEventListener(type, stop, { once: true, passive: true });
+    });
+    setTimeout(stop, 5000);
   }
 
   // CodeBlock's copy button: base.css shows data-lang, the block's language, in place of the icon.

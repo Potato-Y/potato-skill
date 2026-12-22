@@ -224,7 +224,7 @@ class Browser:
             raise RuntimeError(r["exceptionDetails"].get("text", "evaluate failed"))
         return r["result"].get("value")
 
-    def open(self, path, width, theme=None):
+    def open(self, path, width, theme=None, fragment=""):
         """A new tab at the given width with the page loaded and rendered; returns its session id."""
         target = self.send("Target.createTarget", url="about:blank")["targetId"]
         s = self.send("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
@@ -239,7 +239,7 @@ class Browser:
             self.send("Network.emulateNetworkConditions", s, offline=True, latency=0,
                       downloadThroughput=-1, uploadThroughput=-1)
         self.events.clear()
-        self.send("Page.navigate", s, url=Path(path).resolve().as_uri())
+        self.send("Page.navigate", s, url=Path(path).resolve().as_uri() + fragment)
         self.wait_event("Page.loadEventFired", s, 30)
         if not self.eval(s, SETTLE_JS) and not offline:  # an offline page logs why, and that fails the check
             raise Skip("the OpenUI bundle did not load (offline, or the CDN is blocked)")
@@ -423,6 +423,26 @@ def self_test():
                              encoding="utf-8")
         shutil.rmtree(Path(tmp, "off-lost", "off-lost-asset"))
         res = dict(zip([*pages, *offline, "not-agreed"], check(paths)))
+        if res["off-good"]["ok"] is not None:
+            # A link to a heading lands on it although the blocks above it render later.
+            part = "".join(f'<h2 id="s%d{i}">S</h2>' + blk.replace("fine", "word " * 600) for i in range(9))
+            browser = Browser()
+            try:
+                for layout in ("doc", "tabs"):
+                    deep = Path(tmp, f"deep-{layout}.html")
+                    frag = "".join(f'<section data-tab="T{n}">{part % ((n,) * 9)}</section>' for n in (1, 2))
+                    if layout == "doc":
+                        frag = frag.replace(' data-tab="T1"', "").replace(' data-tab="T2"', "")
+                    deep.write_text(build(frag, layout, "deep", deep.name, offline=True)[0], encoding="utf-8")
+                    for width in WIDTHS:
+                        s = browser.open(deep, width, fragment="#s26")
+                        seen = browser.eval(s, """(() => {
+                          const h = document.getElementById("s26"), r = h.getBoundingClientRect();
+                          return {top: r.top, shown: document.elementFromPoint(r.left + 4, r.top + 4) === h};
+                        })()""")
+                        assert seen["shown"] and seen["top"] < 140, (layout, width, seen)
+            finally:
+                browser.close()
     if res["off-good"]["ok"] is not None:  # needs the browser, but not the network
         assert res["off-good"]["ok"] is True, res["off-good"]
         assert res["off-multi"]["ok"] is True, res["off-multi"]

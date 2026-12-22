@@ -4,12 +4,16 @@
 The fragment holds <section>/<h2>-<h4> structure and
 <script type="text/openui-lang"> blocks. This script adds heading ids, builds
 the table of contents, inlines the shared CSS and shell script, links the
-pinned OpenUI bundle and writes one self-contained .html file.
+pinned OpenUI bundle and writes one self-contained .html file. With --offline
+the page carries the bundle itself, so it opens without a connection.
 
 Run with --self-test to check the script itself.
 """
 import argparse
+import base64
 import datetime
+import gzip
+import hashlib
 import html
 import json
 import re
@@ -27,14 +31,25 @@ OPENUI_JS = (OPENUI_BASE + "openui-bundle.min.js",
              "sha384-YVAK1qg3zWvwq9Xeld3u4azPJKA9WNCwJ9Eh8h/jkoOpfTTHZlcEXQ5aKgnvX5gu")
 OPENUI_CSS = (OPENUI_BASE + "openui-styles.css",
               "sha384-yf4Z0I2dFT5fOYebCSGTJ5MqbAT7o21aaaJx/VyrSgyxaPKh/SSvR4IlGXFlu7J7")
+# The same two files for --offline, gzipped in assets/openui/. A version change replaces them too:
+# gzip -9n the new files and copy the package's LICENSE; --self-test compares them with the hashes above.
+OPENUI_VERSION = re.search(r"@([\d.]+)/", OPENUI_BASE).group(1)
 
 LABELS = {
     "ko": {"toc": "목차", "skip": "본문으로 건너뛰기", "top": "맨 위로", "prev": "이전", "next": "다음",
            "files": "문서 목록", "theme": "다크/라이트 모드 전환", "hide": "목차 닫기",
-           "offline": "본문을 표시하려면 인터넷 연결이 필요합니다. 아래는 본문의 원본입니다."},
+           "offline": "본문을 표시하려면 인터넷 연결이 필요합니다. 아래는 본문의 원본입니다.",
+           "embedded": "이 브라우저에서 본문을 표시하지 못했습니다. 최신 버전의 Chrome, Edge, Safari 또는 Firefox로 "
+                       "열어 주세요. 아래는 본문의 원본입니다.",
+           "shared": "본문을 표시하지 못했습니다. {file} 파일이 이 문서와 함께 있는지 확인하고, 최신 버전의 브라우저로 "
+                     "열어 주세요. 아래는 본문의 원본입니다."},
     "en": {"toc": "Contents", "skip": "Skip to content", "top": "Back to top", "prev": "Previous", "next": "Next",
            "files": "Documents", "theme": "Switch dark/light mode", "hide": "Hide contents",
-           "offline": "The body needs an internet connection to display. Its source is shown below."},
+           "offline": "The body needs an internet connection to display. Its source is shown below.",
+           "embedded": "This browser could not display the body. Open the page in a current version of Chrome, Edge, "
+                       "Safari or Firefox. Its source is shown below.",
+           "shared": "The body could not be displayed. Check that {file} is next to this page and that the browser "
+                     "is up to date. Its source is shown below."},
 }
 
 SCRIPT_RE = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.S | re.I)
@@ -43,6 +58,13 @@ OUTLINE_RE = re.compile(
     r'<section\b(?P<ta>[^>]*?)\bdata-tab\s*=\s*"(?P<tl>[^"]*)"(?P<tb>[^>]*)>'
     r"|<h(?P<lv>[2-4])\b(?P<ha>[^>]*)>(?P<hi>.*?)</h(?P=lv)\s*>", re.S | re.I)
 ID_RE = re.compile(r"""\bid\s*=\s*["']([^"']+)["']""", re.I)
+# What a page would load from the network: any element but a link that points to a URL, and url(...).
+REMOTE_RE = re.compile(
+    r"""<(?!a\b)[a-z][^>]*?\s(?:src|srcset|poster|(?:xlink:)?href)\s*=\s*["']?\s*(?:https?:)?//[^\s"'>]*"""
+    r"""|\burl\(\s*["']?\s*(?:https?:)?//[^\s"')]*""", re.I)
+REMOTE_IMAGE_RE = re.compile(
+    r"""!\[[^\]]*\]\(\s*<?(?:https?:)?//[^\s)>"]*|\bImageBlock\(\s*"\s*(?:https?:)?//[^\s"]*""")
+CODE_BLOCK_RE = re.compile(r"""\bCodeBlock\(\s*"(?:[^"\\]|\\.)*"\s*,\s*"(?:[^"\\]|\\.)*\"""", re.S)
 
 
 # Components of openuiChatLibrary in react-ui 0.20.0 (see references/openui-lang.md).
@@ -312,7 +334,27 @@ def pager(nav, current, labels):
     return f'<nav class="sd-pager">{"".join(parts)}</nav>' if parts else ""
 
 
-def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, nav=None):
+def openui_payload():
+    """The script that hands assets/offline.js the bundled OpenUI files. It sits on a line of its own,
+    so a reader can drop it: grep -v '^window.sdOpenUI=' page.html"""
+    def b64(name):
+        return base64.b64encode((ASSETS / "openui" / (name + ".gz")).read_bytes()).decode()
+
+    license_text = (ASSETS / "openui" / "LICENSE").read_text(encoding="utf-8").strip()
+    return (f"/*! @openuidev/browser-bundle {OPENUI_VERSION}\n{license_text} */\n"
+            f'window.sdOpenUI={{css:"{b64("openui-styles.css")}",js:"{b64("openui-bundle.min.js")}"}};\n')
+
+
+def remote_files(body, blocks):
+    """Addresses the page would load from the web (links do not count, nor does an image in a code sample)."""
+    found = [m.group(0) for m in REMOTE_RE.finditer(body)]
+    for block in blocks:
+        found += [m.group(0) for m in REMOTE_IMAGE_RE.finditer(CODE_BLOCK_RE.sub("", block))]
+    return list(dict.fromkeys(re.search(r"(?:https?:)?//.*", x, re.I).group(0) for x in found))
+
+
+def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, nav=None, offline=False,
+          allow_remote=False):
     if layout not in LAYOUTS:
         raise BuildError(f"unknown layout: {layout}")
     labels = LABELS.get(lang, LABELS["en"])
@@ -323,6 +365,11 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
     if re.search(r"<(style|link|iframe|object|embed)\b|\son\w+\s*=", body, re.I):
         raise BuildError("the fragment cannot carry its own <style>, <link>, <iframe>, <object>, <embed> "
                          "or on* handlers; styling comes from the layout presets")
+    remote = remote_files(body, blocks) if offline else []
+    if remote and not allow_remote:
+        raise BuildError("the page would load these from the web, so an offline reader would not see them; ask the "
+                         f"user what to do with them (--allow-remote keeps them): {', '.join(remote)}")
+    warnings += [f"missing offline, loaded from the web: {x}" for x in remote]
     body = re.sub(r"<svg\b[^>]*>", lambda m: size_svg(m.group(0), warnings), body, flags=re.I)
     used = {"top", "sd-main", "sd-toc"}
     body, entries = process_outline(body, used, layout)
@@ -354,6 +401,19 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
     date = date or datetime.date.today().isoformat()
     sub = f'<p class="sd-subtitle">{html.escape(subtitle)}</p>' if subtitle else ""
 
+    openui_css = f'<link rel="stylesheet" href="{OPENUI_CSS[0]}" integrity="{OPENUI_CSS[1]}" crossorigin="anonymous">'
+    openui_js = f'<script defer src="{OPENUI_JS[0]}" integrity="{OPENUI_JS[1]}" crossorigin="anonymous"></script>\n'
+    unpack, fallback, shared = "", labels["offline"], None
+    if offline:
+        openui_css = f'<style id="sd-openui-css"{" data-allow-remote" if allow_remote else ""}></style>'
+        openui_js, fallback = "", labels["embedded"]
+        payload = f"<script>\n{openui_payload()}</script>"
+        if layout == "multi":  # one copy for all files, in the asset folder of the first one
+            shared = f"{Path(nav[0][0]).stem}-asset/openui-{OPENUI_VERSION}.js"
+            fallback = labels["shared"].format(file=shared)
+            payload = f'<script src="{html.escape(shared)}"></script>'
+        unpack = f'{payload}\n<script>\n{(ASSETS / "offline.js").read_text(encoding="utf-8")}\n</script>\n'
+
     page = f"""<!DOCTYPE html>
 <html lang="{html.escape(lang)}">
 <head>
@@ -362,13 +422,12 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
 <meta name="generator" content="simple-doc">
 <title>{t}</title>
 <script>try{{var t=localStorage.getItem("sd-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-openui-theme",t)}}catch(e){{}}</script>
-<link rel="stylesheet" href="{OPENUI_CSS[0]}" integrity="{OPENUI_CSS[1]}" crossorigin="anonymous">
+{openui_css}
 <style>
 {css}
 </style>
-<script defer src="{OPENUI_JS[0]}" integrity="{OPENUI_JS[1]}" crossorigin="anonymous"></script>
-</head>
-<body class="sd-layout-{layout}" data-offline="{html.escape(labels['offline'])}">
+{openui_js}</head>
+<body class="sd-layout-{layout}" data-offline="{html.escape(fallback)}">
 <a class="sd-skip" href="#sd-main">{labels['skip']}</a>
 <div class="sd-topbar"><button class="sd-menu" type="button" aria-controls="sd-toc" aria-expanded="false">&#9776; {labels['toc']}</button><span class="sd-topbar-title">{t}</span></div>
 <div class="sd-layout">
@@ -384,13 +443,15 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
 </div>
 <div class="sd-backdrop"></div>
 <a class="sd-totop" href="#top">&#8593; {labels['top']}</a>
-<script>
+{unpack}<script>
 {js}
 </script>
 </body>
 </html>
 """
     stats = {"headings": len(entries), "blocks": len(blocks)}
+    if shared:
+        stats["shared_bundle"] = shared
     if warnings:
         stats["warnings"] = warnings
     return page, stats
@@ -406,6 +467,10 @@ def main(argv=None):
     ap.add_argument("--in", dest="src", help="content fragment file")
     ap.add_argument("--out", help="output .html path")
     ap.add_argument("--nav", action="append", default=[], help="multi only: file=label, once per file, in order")
+    ap.add_argument("--offline", action="store_true",
+                    help="carry the OpenUI bundle so the page opens without a connection (about 1.25 MB)")
+    ap.add_argument("--allow-remote", action="store_true",
+                    help="--offline only: keep files the page loads from the web, which the user agreed to")
     ap.add_argument("--no-check", action="store_true", help="skip the browser check (check_page.py)")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args(argv)
@@ -413,15 +478,21 @@ def main(argv=None):
         return self_test()
     if not (a.title and a.src and a.out):
         ap.error("--title, --in and --out are required")
+    if a.allow_remote and not a.offline:
+        ap.error("--allow-remote is only for --offline")
     out = Path(a.out)
     try:
         page, stats = build(Path(a.src).read_text(encoding="utf-8"), a.layout, a.title, out.name,
-                            a.subtitle, a.lang, a.date, parse_nav(a.nav))
+                            a.subtitle, a.lang, a.date, parse_nav(a.nav), a.offline, a.allow_remote)
     except BuildError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
+    if "shared_bundle" in stats:
+        shared = out.parent / stats["shared_bundle"]
+        shared.parent.mkdir(exist_ok=True)
+        shared.write_text(openui_payload(), encoding="utf-8")
     result = {"out": str(out.resolve()), "bytes": out.stat().st_size, "layout": a.layout, **stats}
     if not a.no_check:
         sys.dont_write_bytecode = True
@@ -524,10 +595,47 @@ md = MarkDownRenderer("첫 줄
     else:
         raise AssertionError("tabs without data-tab must fail")
 
+    unpacked = {}
+    for name, (_, integrity) in (("openui-bundle.min.js", OPENUI_JS), ("openui-styles.css", OPENUI_CSS)):
+        unpacked[name] = gzip.decompress((ASSETS / "openui" / (name + ".gz")).read_bytes())
+        digest = base64.b64encode(hashlib.sha384(unpacked[name]).digest()).decode()
+        assert integrity == "sha384-" + digest, f"assets/openui/{name}.gz is not the pinned version"
+    icon = re.search(r'replace\("([^"]+)"', (ASSETS / "offline.js").read_text(encoding="utf-8")).group(1)
+    assert unpacked["openui-bundle.min.js"].count(icon.encode()) == 1, "offline.js no longer finds the icon address"
+
+    page, stats = build(sample, "doc", "T", "a.html", offline=True)
+    assert "cdn.jsdelivr.net" not in page and "window.sdOpenUI={css:" in page and "shared_bundle" not in stats, stats
+    page, stats = build(sample, "multi", "T", "a.html", nav=nav, offline=True)
+    assert stats["shared_bundle"] == f"index-asset/openui-{OPENUI_VERSION}.js", stats
+    assert f'<script src="{stats["shared_bundle"]}"></script>' in page and len(page) < 100_000
+    link = '<p><a href="https://example.com">x</a></p><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"></svg>'
+    assert "warnings" not in build(sample + link, "doc", "T", "a.html", offline=True)[1]
+    block = '<script type="text/openui-lang">root = Card([%s])</script>'
+    assert "warnings" not in build(sample + block % 'CodeBlock("md", "say \\"hi\\" ![x](https://example.com/x.png)")',
+                                   "doc", "T", "a.html", offline=True)[1], "a code sample loads nothing"
+    for remote in ('<img alt="x" src="https://example.com/x.png">', "<img src=//example.com/x.png>",
+                   '<svg viewBox="0 0 9 9"><image href="http://example.com/x.png"/></svg>',
+                   '<p style="background:url(https://example.com/x.png)">x</p>',
+                   block % 'MarkDownRenderer("![x](https://example.com/x.png)")',
+                   block % 'ImageBlock("https://example.com/x.png")'):
+        assert "warnings" not in build(sample + remote, "doc", "T", "a.html")[1]
+        try:
+            build(sample + remote, "doc", "T", "a.html", offline=True)
+        except BuildError as e:
+            assert str(e).endswith("//example.com/x.png"), e
+        else:
+            raise AssertionError(f"an offline page must stop at {remote}")
+        page, stats = build(sample + remote, "doc", "T", "a.html", offline=True, allow_remote=True)
+        assert len(stats["warnings"]) == 1 and "example.com/x.png" in stats["warnings"][0], stats
+        assert '<style id="sd-openui-css" data-allow-remote>' in page
+
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp, "c.html")
         src.write_text(sample, encoding="utf-8")
         assert main(["--title", "T", "--in", str(src), "--out", str(Path(tmp, "o.html")), "--no-check"]) == 0
+        assert main(["--title", "T", "--in", str(src), "--out", str(Path(tmp, "a.html")), "--no-check", "--offline",
+                     "--layout", "multi", "--nav", "index.html=I", "--nav", "a.html=A"]) == 0
+        assert Path(tmp, f"index-asset/openui-{OPENUI_VERSION}.js").is_file(), "shared bundle not written"
     print("self-test passed")
     return 0
 

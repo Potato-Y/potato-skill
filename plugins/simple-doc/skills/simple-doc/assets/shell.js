@@ -132,6 +132,7 @@
     Array.prototype.forEach.call(heads, function (h) { io.observe(h); });
   }
 
-  if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", mountBlocks);
+  if (window.sdReady) window.sdReady.then(mountBlocks); // offline page: offline.js unpacks the bundle first
+  else if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", mountBlocks);
   else mountBlocks();
 })();

@@ -20,7 +20,7 @@
     {
       "name": "simple-doc",
       "source": "./plugins/simple-doc",
-      "description": "Writes what the user asked for as a small, shareable, responsive HTML document: OpenUI-rendered body, a tree table of contents on the left, and layout presets (single page, long sections, tabs, or split files) that keep every result in one consistent style."
+      "description": "Writes what the user asked for as a small, shareable, responsive HTML document: OpenUI-rendered body, a tree table of contents on the left, and layout presets (single page, long sections, tabs, or split files) that keep every result in one consistent style. An offline variant carries the OpenUI bundle with the page."
     }
   ]
 }

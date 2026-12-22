@@ -8,7 +8,7 @@ AI 에이전트에 설치할 수 있는 플러그인을 모아 둔 마켓플레�
 | ------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------ |
 | [herdr-review](plugins/herdr-review) | 여러 모델이 herdr로 같은 변경 사항을 리뷰하고, 그 결과를 검증하여 합칩니다. | `herdr-review`, `setup-herdr-review` |
 | [multi-review](plugins/multi-review) | 현재 세션의 환경에 맞는 방법으로 여러 모델을 호출하여 같은 변경 사항을 리뷰하고, 그 결과를 검증하여 합칩니다. | `multi-review`, `setup-multi-review` |
-| [simple-doc](plugins/simple-doc) | 요청한 결과를 공유하기 쉬운 반응형 HTML 문서로 작성합니다. 본문은 OpenUI로 렌더링하고, 좌측에 목차 트리를 제공합니다. | `simple-doc` |
+| [simple-doc](plugins/simple-doc) | 요청한 결과를 공유하기 쉬운 반응형 HTML 문서로 작성합니다. 본문은 OpenUI로 렌더링하고, 좌측에 목차 트리를 제공합니다. 인터넷 연결 없이 열리는 문서도 만들 수 있습니다. | `simple-doc`, `simple-doc-offline` |
 
 ## 설치
 
@@ -21,7 +21,7 @@ AI 에이전트에 설치할 수 있는 플러그인을 모아 둔 마켓플레�
 /plugin install simple-doc@potato-skill
 ```
 
-플러그인 스킬은 네임스페이스가 붙기 때문에 `/herdr-review:herdr-review`, `/herdr-review:setup-herdr-review`, `/multi-review:multi-review`, `/multi-review:setup-multi-review`, `/simple-doc:simple-doc`로 실행합니다.
+플러그인 스킬은 네임스페이스가 붙기 때문에 `/herdr-review:herdr-review`, `/herdr-review:setup-herdr-review`, `/multi-review:multi-review`, `/multi-review:setup-multi-review`, `/simple-doc:simple-doc`, `/simple-doc:simple-doc-offline`으로 실행합니다.
 
 ### Grok Build
 
@@ -94,9 +94,21 @@ agy plugin install https://github.com/Potato-Y/potato-skill/tree/main/plugins/si
 - 레이아웃 프리셋은 `doc`(기본), `sections`(긴 문서), `tabs`(탭 분할), `multi`(파일 분할) 네 가지이며, 모두 같은 스타일을 공유합니다.
 - 다크/라이트 모드는 시스템 설정을 따르며, 사이드바의 아이콘 버튼으로 바꿀 수 있습니다. 고른 모드는 브라우저에 저장됩니다.
 - 좌측 목차는 모든 항목이 펼쳐진 상태로 표시되며, PC에서도 사이드바의 버튼으로 접고 상단의 목차 버튼으로 다시 열 수 있습니다.
-- 본문은 OpenUI 브라우저 번들(약 900KB, CDN에서 버전 고정과 무결성 검증 후 로드)로 렌더링하므로, 문서를 열 때 인터넷 연결이 필요합니다. HTML 파일 자체는 수십 KB 수준이며, 이미지를 내장하면 그만큼 커집니다.
+- 본문은 OpenUI 브라우저 번들(약 900KB, CDN에서 버전 고정과 무결성 검증 후 로드)로 렌더링하므로, 문서를 열 때 인터넷 연결이 필요합니다. 연결 없이 열어야 하는 문서는 아래의 `simple-doc-offline`으로 만듭니다. HTML 파일 자체는 수십 KB 수준이며, 이미지를 내장하면 그만큼 커집니다.
 - 빌드가 끝나면 Chrome, Chromium 또는 Edge로 페이지를 열어 콘솔 오류, 내용이 비어 있는 블록, 휴대폰(390px)과 데스크톱 너비에서 가로로 넘치는 요소를 자동으로 검사합니다. 브라우저가 없으면 검사를 건너뛰고 문서는 그대로 만듭니다.
 - Python 3가 필요합니다.
+
+### simple-doc-offline
+
+- 인터넷 연결 없이 열리는 문서를 만듭니다. 예: `/simple-doc:simple-doc-offline 이 저장소의 설치 방법을 팀 공유용 문서로 정리해줘`
+- 작성 규칙, 레이아웃 프리셋, 스타일은 `simple-doc`과 같습니다. 같은 빌드 스크립트를 `--offline` 옵션으로 실행하므로 `simple-doc`의 변경 사항이 그대로 반영됩니다.
+- 단일 파일 문서는 OpenUI 번들을 압축하여 HTML에 내장합니다. 파일 크기가 약 1.25MB 늘어나지만, 파일 하나만 전달하면 됩니다.
+- 파일을 나눈 문서(`multi`)는 번들을 첫 번째 파일의 `-asset` 폴더에 한 번만 저장하고 모든 파일이 함께 사용합니다. 예: `index-asset/openui-0.2.4.js`. 이 폴더를 함께 전달하지 않으면 본문이 표시되지 않습니다.
+- 원격 이미지처럼 웹에서 불러와야 하는 요소가 있으면 빌드하기 전에 처리 방법을 묻습니다. 내려받아 포함하기(추천), 링크로 바꾸기, 제외하기, 웹에서 불러오는 상태로 유지하기 중에서 고를 수 있습니다. 유지한 요소는 오프라인에서 보이지 않습니다.
+- 자동 검사는 네트워크를 차단한 상태에서 실행하고, 오프라인에서 보이지 않는 요소를 `missing_offline`에 표시합니다.
+- 출처 목록의 사이트 아이콘은 지구본 아이콘으로 표시됩니다.
+- 2024년 이후 버전의 Chrome, Edge, Firefox, Safari에서 열 수 있습니다.
+- 번들은 플러그인에 포함되어 있으므로 문서를 만들 때도 CDN에 접속하지 않습니다.
 
 ## 저장소 구조
 

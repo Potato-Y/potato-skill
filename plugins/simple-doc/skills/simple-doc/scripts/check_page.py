@@ -5,7 +5,10 @@ For each page it prints one JSON object: console errors (OpenUI parse and render
 errors, uncaught errors, failed loads), OpenUI blocks that rendered nothing, and
 elements that make the page wider than a phone (390px) or a desktop (1280px).
 It only reads the page. The check is skipped, not failed, when no Chromium-family
-browser is found or the OpenUI bundle cannot load (for example offline).
+browser is found or the OpenUI bundle cannot load (for example offline). A page
+built with --offline is opened with the network off: a bundle that does not unpack
+is an error, and so is anything it tries to load from the web (listed under
+missing_offline), unless it was built with --allow-remote.
 
   check_page.py page.html [more.html ...]          check; exit 1 when any page fails
   check_page.py page.html --shot out.png           whole page (--width, --theme)
@@ -17,6 +20,8 @@ Linux or macOS. Set SIMPLE_DOC_BROWSER to a browser path to pick one.
 """
 import argparse
 import base64
+import contextlib
+import io
 import json
 import os
 import select
@@ -36,7 +41,10 @@ MAC_BROWSERS = (
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 )
 
-# Resolves once the page has loaded and the DOM has been quiet for 300ms (OpenUI renders after load).
+OFFLINE_MARK = 'id="sd-openui-css"'  # only pages built with --offline have this element
+
+# Resolves once the page has loaded and the DOM has been quiet for 300ms (OpenUI renders after load,
+# and on an offline page after sdReady).
 SETTLE_JS = """new Promise(done => {
   const start = Date.now();
   const watch = () => {
@@ -47,7 +55,8 @@ SETTLE_JS = """new Promise(done => {
       if (Date.now() - last > 300 || Date.now() - start > 10000) { clearInterval(t); done(!!window.__OpenUI); }
     }, 50);
   };
-  if (document.readyState === "complete") watch(); else addEventListener("load", watch);
+  const ready = () => Promise.resolve(window.sdReady).then(watch);
+  if (document.readyState === "complete") ready(); else addEventListener("load", ready);
 })"""
 
 PAGE_JS = """(() => ({
@@ -224,10 +233,15 @@ class Browser:
         self.resize(s, width)
         if theme:
             self.send("Emulation.setEmulatedMedia", s, features=[{"name": "prefers-color-scheme", "value": theme}])
+        offline = OFFLINE_MARK in Path(path).read_text(encoding="utf-8")
+        if offline:
+            self.send("Network.enable", s)
+            self.send("Network.emulateNetworkConditions", s, offline=True, latency=0,
+                      downloadThroughput=-1, uploadThroughput=-1)
         self.events.clear()
         self.send("Page.navigate", s, url=Path(path).resolve().as_uri())
         self.wait_event("Page.loadEventFired", s, 30)
-        if not self.eval(s, SETTLE_JS):
+        if not self.eval(s, SETTLE_JS) and not offline:  # an offline page logs why, and that fails the check
             raise Skip("the OpenUI bundle did not load (offline, or the CDN is blocked)")
         return s
 
@@ -285,11 +299,18 @@ def check_one(browser, path):
             overflow.append({"width": width, "scroll_width": o["sw"], "elements": o["elements"]})
     stats = browser.eval(s, PAGE_JS)
     errors = console_errors(browser.events, s)
+    offline = {}
+    if browser.eval(s, 'document.getElementById("sd-openui-css") !== null'):
+        missing = [e for e in errors if "net::ERR_INTERNET_DISCONNECTED" in e]
+        errors = [e for e in errors if e not in missing]
+        offline["missing_offline"] = [e.split()[-1] for e in missing]
+    unexpected = offline.get("missing_offline") and not browser.eval(
+        s, 'document.getElementById("sd-openui-css").hasAttribute("data-allow-remote")')
     browser.send("Target.closeTarget", targetId=browser.send("Target.getTargetInfo", s)["targetInfo"]["targetId"])
     overflow.sort(key=lambda o: o["width"])
-    return {"file": str(path), "ok": not errors and not stats["empty"] and not overflow,
+    return {"file": str(path), "ok": not (errors or stats["empty"] or overflow or unexpected),
             "console_errors": errors, "empty_blocks": stats["empty"], "overflow": overflow,
-            "figures": stats["figures"]}
+            "figures": stats["figures"], **offline}
 
 
 def check(paths):
@@ -353,7 +374,7 @@ def self_test():
     """Builds pages with known faults and checks that each one is reported."""
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from build_page import build
+    from build_page import build, main as build_main
 
     chosen = os.environ.get("SIMPLE_DOC_BROWSER")
     os.environ["SIMPLE_DOC_BROWSER"] = "/nonexistent/browser"
@@ -375,12 +396,40 @@ def self_test():
         "tabs": ("tabs", '<section data-tab="One"><h2>A</h2>' + blk + '</section><section data-tab="Two">'
                  '<h2>B</h2><div style="width:700px">wide</div>' + blk + '</section>'),
     }
+    sources = ('<h2>A</h2><script type="text/openui-lang">root = Card([TextContent("a [1]")], '
+               '[{title: "t", sourceName: "s", url: "https://example.com"}])</script>')
+    offline = {
+        "off-good": ("doc", sources),
+        "off-image": ("doc", '<h2>A</h2><script type="text/openui-lang">'
+                      'root = Card([MarkDownRenderer("text ![x](https://example.com/x.png)")])</script>'),
+        "off-multi": ("multi", sources),
+        "off-lost": ("multi", sources),  # its bundle file is not there
+    }
     with tempfile.TemporaryDirectory() as tmp:
         paths = []
         for name, (layout, frag) in pages.items():
             paths.append(Path(tmp, name + ".html"))
             paths[-1].write_text(build(frag, layout, name, paths[-1].name)[0], encoding="utf-8")
-        res = dict(zip(pages, check(paths)))
+        for name, (layout, frag) in offline.items():
+            src, out = Path(tmp, "fragment"), Path(tmp, name, name + ".html")
+            src.write_text(frag, encoding="utf-8")
+            nav = ["--nav", f"{out.name}=A", "--nav", "b.html=B"] if layout == "multi" else []
+            with contextlib.redirect_stdout(io.StringIO()):
+                assert build_main(["--offline", "--allow-remote", "--no-check", "--layout", layout, "--title", name,
+                                   "--in", str(src), "--out", str(out), *nav]) == 0
+            paths.append(out)
+        paths.append(Path(tmp, "off-image", "not-agreed.html"))  # the same page without the user's consent
+        paths[-1].write_text(paths[-4].read_text(encoding="utf-8").replace(" data-allow-remote>", ">", 1),
+                             encoding="utf-8")
+        shutil.rmtree(Path(tmp, "off-lost", "off-lost-asset"))
+        res = dict(zip([*pages, *offline, "not-agreed"], check(paths)))
+    if res["off-good"]["ok"] is not None:  # needs the browser, but not the network
+        assert res["off-good"]["ok"] is True, res["off-good"]
+        assert res["off-multi"]["ok"] is True, res["off-multi"]
+        for name, ok in (("off-image", True), ("not-agreed", False)):
+            assert res[name]["ok"] is ok, res[name]
+            assert res[name]["missing_offline"] == ["https://example.com/x.png"], res[name]
+        assert any("OpenUI copy did not load" in e for e in res["off-lost"]["console_errors"]), res["off-lost"]
     if res["good"].get("skipped"):
         print(f"self-test skipped the browser checks: {res['good']['skipped']}")
         return 0

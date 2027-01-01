@@ -74,12 +74,9 @@ means the bundle is missing or damaged, so build again.
 
 ## Existing pages
 
-The embedded bundle is one line of about 1.2 MB. Never read an offline page
-whole; leave that line and any embedded images out:
-
-```bash
-grep -v '^window.sdOpenUI=' page.html | sed -E 's/data:image[^"]+/[image]/g'
-```
+The embedded bundle is one line of about 1.2 MB, so never read an offline page
+whole. Follow `../simple-doc-fix/SKILL.md` to read or change one. The page
+stays an offline page.
 
 If the user says an AI agent will read the document, tell them that line
 floods its context, and that `simple-doc` suits that reader better.

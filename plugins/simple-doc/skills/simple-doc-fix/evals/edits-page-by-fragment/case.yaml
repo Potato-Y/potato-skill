@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: edits-page-by-fragment
+expected_outcome: |
+  guide.html carries the three edits and nothing else changed. The simple-doc-fix skill ran without being named, and the page was rebuilt from its content fragment instead of being read whole.
+context:
+  scaffold_script: place-files.sh

@@ -17,6 +17,9 @@ adds the shell, the styles, the table of contents and the pinned OpenUI
 bundle. Keeping the shell and styles in one place is what makes every
 document look the same, whichever layout it uses.
 
+To change a page that already exists, follow `../simple-doc-fix/SKILL.md`
+instead: it extracts the fragment from the page.
+
 Scripts: `B="<this skill's base directory>/scripts/build_page.py"` and
 `C="<this skill's base directory>/scripts/check_page.py"`. They need only
 Python 3, plus Chrome, Chromium or Edge for the check in step 5.

@@ -357,13 +357,20 @@ def pager(nav, current, labels):
     return f'<nav class="sd-pager">{"".join(parts)}</nav>' if parts else ""
 
 
+def cache_root():
+    if os.environ.get("XDG_CACHE_HOME"):
+        return Path(os.environ["XDG_CACHE_HOME"])
+    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
+        return Path(os.environ["LOCALAPPDATA"])
+    return Path.home() / ".cache"
+
+
 def openui_file(url, integrity):
     """The bytes of a pinned OpenUI file, from the user's cache or, the first time, from the web."""
     def pinned(data):
         return integrity == "sha384-" + base64.b64encode(hashlib.sha384(data).digest()).decode()
 
-    path = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache",
-                "simple-doc", f"openui-{OPENUI_VERSION}", url.rsplit("/", 1)[1])
+    path = cache_root() / "simple-doc" / f"openui-{OPENUI_VERSION}" / url.rsplit("/", 1)[1]
     with contextlib.suppress(OSError):
         data = path.read_bytes()
         if pinned(data):
@@ -831,6 +838,13 @@ md = MarkDownRenderer("첫 줄
         with contextlib.redirect_stderr(io.StringIO()) as err:
             assert openui_file(*file) == b"pinned"
         assert err.getvalue().count("\n") == 1 and "was not cached" in err.getvalue(), err.getvalue()
+
+    home = Path.home() / ".cache"
+    for platform, xdg, local, want in (("win32", "", "/local", Path("/local")), ("win32", "/xdg", "/local", Path("/xdg")),
+                                       ("win32", "", "", home), ("linux", "", "/local", home), ("darwin", "", "", home)):
+        with mock.patch.object(sys, "platform", platform), \
+                mock.patch.dict(os.environ, XDG_CACHE_HOME=xdg, LOCALAPPDATA=local):
+            assert cache_root() == want, (platform, xdg, local, cache_root())
 
     icon = re.search(r'replace\("([^"]+)"', (ASSETS / "offline.js").read_text(encoding="utf-8")).group(1)
     assert openui_file(*OPENUI_JS).count(icon.encode()) == 1, "offline.js no longer finds the icon address"

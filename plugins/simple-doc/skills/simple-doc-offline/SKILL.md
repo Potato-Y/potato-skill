@@ -37,8 +37,9 @@ python3 "$B" --offline --layout doc --title "Document title" --subtitle "One-lin
   exception is an older version that no page loads any more.
 - The first offline build on a computer downloads the bundle (about 3.6 MB)
   from cdn.jsdelivr.net, checks it against a fixed hash and keeps it in
-  `~/.cache/simple-doc` (or under `$XDG_CACHE_HOME`). Later builds need no
-  connection until simple-doc moves to a newer OpenUI version.
+  `~/.cache/simple-doc` (`%LOCALAPPDATA%\simple-doc` on Windows, or under
+  `$XDG_CACHE_HOME` if set). Later builds find it there and need no connection
+  until simple-doc moves to a newer OpenUI version.
 - `the download failed` means this computer, or the sandbox the command ran in,
   cannot reach that address. If a sandbox blocks it, ask the user to allow the
   download. Otherwise the two files, `openui-styles.css` and

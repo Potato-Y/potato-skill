@@ -35,7 +35,17 @@ python3 "$B" --offline --layout doc --title "Document title" --subtitle "One-lin
   `shared_bundle` (`index-asset/openui-<version>.js`). Without it no page
   shows its body, so never delete it when cleaning up unused assets. The one
   exception is an older version that no page loads any more.
-- The bundle ships with the skill. Building needs no connection either.
+- The first offline build on a computer downloads the bundle (about 3.6 MB)
+  from cdn.jsdelivr.net, checks it against a fixed hash and keeps it in
+  `~/.cache/simple-doc` (`%LOCALAPPDATA%\simple-doc` on Windows, or under
+  `$XDG_CACHE_HOME` if set). Later builds find it there and need no connection
+  until simple-doc moves to a newer OpenUI version.
+- `the download failed` means this computer, or the sandbox the command ran in,
+  cannot reach that address. If a sandbox blocks it, ask the user to allow the
+  download. Otherwise the two files, `openui-styles.css` and
+  `openui-bundle.min.js`, can be saved by hand: give the user the address and
+  the path from the message, which names one file at a time. Do not build an
+  online page instead without asking, because the reader may have no connection.
 
 ## Ask before anything that needs the web
 
@@ -74,12 +84,9 @@ means the bundle is missing or damaged, so build again.
 
 ## Existing pages
 
-The embedded bundle is one line of about 1.2 MB. Never read an offline page
-whole; leave that line and any embedded images out:
-
-```bash
-grep -v '^window.sdOpenUI=' page.html | sed -E 's/data:image[^"]+/[image]/g'
-```
+The embedded bundle is one line of about 1.2 MB, so never read an offline page
+whole. Follow `../simple-doc-fix/SKILL.md` to read or change one. The page
+stays an offline page.
 
 If the user says an AI agent will read the document, tell them that line
 floods its context, and that `simple-doc` suits that reader better.
@@ -89,7 +96,8 @@ floods its context, and that `simple-doc` suits that reader better.
 Do not say that the page needs an internet connection. Say instead:
 
 - that it opens offline in Chrome, Edge, Firefox or Safari from 2024 or
-  later; a much older browser shows the outline and the raw text of each block,
+  later; a much older browser, or an app preview that does not run scripts,
+  shows a notice in place of the body that asks to open it in such a browser,
 - for `multi`, that the asset folder with the shared bundle has to be moved
   or sent together with the HTML files,
 - what does not show offline because the user chose to keep it on the web, and

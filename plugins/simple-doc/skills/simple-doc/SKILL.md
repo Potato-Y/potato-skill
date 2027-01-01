@@ -17,6 +17,9 @@ adds the shell, the styles, the table of contents and the pinned OpenUI
 bundle. Keeping the shell and styles in one place is what makes every
 document look the same, whichever layout it uses.
 
+To change a page that already exists, follow `../simple-doc-fix/SKILL.md`
+instead: it extracts the fragment from the page.
+
 Scripts: `B="<this skill's base directory>/scripts/build_page.py"` and
 `C="<this skill's base directory>/scripts/check_page.py"`. They need only
 Python 3, plus Chrome, Chromium or Edge for the check in step 5.
@@ -171,24 +174,9 @@ Put what matters in the image in `alt` or the text, for readers that cannot
 see it. Keep the `style`: without it a large image overflows a phone.
 
 For **separate files**, `src` is the relative path, as above. For **one file**,
-write `src="@@/path/to/shot.webp@@"` instead, then swap in the image data and
-pass the new file to `--in`:
-
-```bash
-python3 - content.html content.embedded.html <<'E'
-import base64, pathlib, re, sys
-def uri(m):
-    f = pathlib.Path(m[1])
-    ext = f.suffix.lower()[1:].replace("jpg", "jpeg")
-    return f'src="data:image/{ext};base64,{base64.b64encode(f.read_bytes()).decode()}"'
-src, out = map(pathlib.Path, sys.argv[1:])
-out.write_text(re.sub('src="@@(.+?)@@"', uri, src.read_text("utf-8")), "utf-8")
-E
-```
-
-Never type or read the base64 yourself: edit the fragment with the `@@` paths
-and run this again. To read a page that already has embedded images, strip
-them first: `sed -E 's/data:image[^"]+/[image]/g' page.html`.
+write `src="@@/path/to/shot.webp@@"` instead: the build embeds the file. A
+relative path there starts from the fragment's directory. Never type or read
+the base64 yourself.
 
 ## 4. Build
 
@@ -248,8 +236,8 @@ under `check` (about two seconds; `--no-check` turns it off):
 - Shoot the whole page only when the user asks to see it:
   `python3 "$C" page.html --shot out.png --width 390 --theme dark`.
 
-The build does not check images. Make sure every relative `src` and link
-points to a file that exists, and that no `src="@@` is left in the output.
+The build does not check relative paths. Make sure every relative `src` and
+link points to a file that exists.
 
 Tell the user, briefly:
 - the file path (or paths for `multi`) and the size,
@@ -257,5 +245,8 @@ Tell the user, briefly:
   the HTML; and any file you deleted from it,
 - the preset you chose, in one line, when it was not the default,
 - that the body loads the OpenUI library (about 900 KB, cached after the first
-  visit) from a CDN, so the reader needs an internet connection; offline, the
-  page still shows the outline and the raw text of each block.
+  visit) from a CDN, so the reader needs an internet connection,
+- that it has to be opened in a browser: the previews built into some apps do
+  not run scripts. There, and offline, the page shows a notice in place of the
+  body that tells the reader what to check. The build adds that notice, so never
+  write one in the fragment.

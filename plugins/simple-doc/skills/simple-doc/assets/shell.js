@@ -1,29 +1,20 @@
 /* simple-doc shell: renders the OpenUI blocks and drives the table of contents,
    the mobile drawer and the tabs. Inlined by build_page.py; runs after the
-   deferred OpenUI bundle, or without it when the bundle could not load. */
+   deferred OpenUI bundle, or without it when the bundle could not load: the
+   page then keeps the loading notice it starts with in place of the body. */
 (function () {
   var d = document, html = d.documentElement, body = d.body;
   html.classList.add("sd-js");
 
   function mountBlocks() {
     var O = window.__OpenUI;
+    if (!O) return;
     var blocks = d.querySelectorAll('script[type="text/openui-lang"]');
     Array.prototype.forEach.call(blocks, function (s, i) {
       var host = d.createElement("div");
       host.className = "sd-block";
       s.parentNode.insertBefore(host, s.nextSibling);
       var src = s.textContent.trim();
-      if (!O) {
-        // The body needs the OpenUI bundle; keep the content readable without it.
-        var box = d.createElement("div"), p = d.createElement("p"), pre = d.createElement("pre");
-        box.className = "sd-offline";
-        p.textContent = body.getAttribute("data-offline");
-        pre.textContent = src;
-        box.appendChild(p);
-        box.appendChild(pre);
-        host.replaceWith(box);
-        return;
-      }
       O.createRoot(host).render(O.React.createElement(O.Renderer, {
         response: src,
         library: O.openuiChatLibrary,
@@ -35,8 +26,9 @@
         }
       }));
     });
+    d.querySelector(".sd-loading").remove(); // shows the body: base.css hides it while the notice is there
     // React mounts the blocks later, and Tabs or Accordion can mount a CodeBlock on demand.
-    if (O) new MutationObserver(labelCopyButtons).observe(body, { childList: true, subtree: true });
+    new MutationObserver(labelCopyButtons).observe(body, { childList: true, subtree: true });
     holdTarget();
   }
 

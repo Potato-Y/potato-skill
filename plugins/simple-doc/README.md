@@ -10,6 +10,7 @@
 | --- | --- |
 | [`simple-doc`](#simple-doc-사용-방법) | 요청한 결과를 HTML 문서로 작성합니다. 문서를 열 때 인터넷 연결이 필요합니다. |
 | [`simple-doc-offline`](#simple-doc-offline-사용-방법) | `simple-doc`과 같은 문서를 인터넷 연결 없이 열 수 있게 만듭니다. |
+| [`simple-doc-fix`](#simple-doc-fix-사용-방법) | 위의 두 스킬로 만든 문서를 본문만 추출하여 수정하고 다시 빌드합니다. |
 
 ## 설치
 
@@ -20,7 +21,7 @@
 /plugin install simple-doc@potato-skill
 ```
 
-플러그인 스킬은 네임스페이스가 붙기 때문에 `/simple-doc:simple-doc`, `/simple-doc:simple-doc-offline`으로 실행합니다.
+플러그인 스킬은 네임스페이스가 붙기 때문에 `/simple-doc:simple-doc`, `/simple-doc:simple-doc-offline`, `/simple-doc:simple-doc-fix`로 실행합니다.
 
 ### Grok Build
 
@@ -63,6 +64,7 @@ agy plugin install https://github.com/Potato-Y/potato-skill/tree/main/plugins/si
 - 다크/라이트 모드는 시스템 설정을 따르며, 사이드바의 아이콘 버튼으로 바꿀 수 있습니다. 고른 모드는 브라우저에 저장됩니다.
 - 좌측 목차는 모든 항목이 펼쳐진 상태로 표시되며, PC에서도 사이드바의 버튼으로 접고 상단의 목차 버튼으로 다시 열 수 있습니다.
 - 본문은 OpenUI 브라우저 번들(약 900KB, CDN에서 버전 고정과 무결성 검증 후 로드)로 렌더링하므로, 문서를 열 때 인터넷 연결이 필요합니다. 연결 없이 열어야 하는 문서는 아래의 `simple-doc-offline`으로 만듭니다. HTML 파일 자체는 수십 KB 수준이며, 이미지를 내장하면 그만큼 커집니다.
+- 문서를 열면 본문 자리에 불러오는 중이라는 안내가 먼저 보이고, 본문을 표시할 수 있게 되면 자동으로 본문으로 바뀝니다. 일부 앱의 내장 브라우저처럼 스크립트를 실행할 수 없거나 네트워크에 연결되지 않은 환경에서는 안내가 계속 남아, 확인할 사항과 다른 브라우저로 여는 방법을 알려줍니다.
 - 빌드가 끝나면 Chrome, Chromium 또는 Edge로 페이지를 열어 콘솔 오류, 내용이 비어 있는 블록, 휴대폰(390px)과 데스크톱 너비에서 가로로 넘치는 요소를 자동으로 검사합니다. 브라우저가 없으면 검사를 건너뛰고 문서는 그대로 만듭니다.
 - Python 3가 필요합니다.
 
@@ -76,7 +78,16 @@ agy plugin install https://github.com/Potato-Y/potato-skill/tree/main/plugins/si
 - 자동 검사는 네트워크를 차단한 상태에서 실행하고, 오프라인에서 보이지 않는 요소를 `missing_offline`에 표시합니다.
 - 출처 목록의 사이트 아이콘은 지구본 아이콘으로 표시됩니다.
 - 2024년 이후 버전의 Chrome, Edge, Firefox, Safari에서 열 수 있습니다.
-- 번들은 플러그인에 포함되어 있으므로 문서를 만들 때도 CDN에 접속하지 않습니다.
+- 번들은 플러그인에 포함되어 있지 않습니다. 오프라인 문서를 처음 만들 때 CDN에서 약 3.6MB를 내려받아 무결성을 검증한 뒤 Linux와 macOS에서는 `~/.cache/simple-doc`, Windows에서는 `%LOCALAPPDATA%\simple-doc`에 저장합니다. `XDG_CACHE_HOME`을 설정했다면 그 아래의 `simple-doc`을 사용합니다. 이후에는 OpenUI 버전이 바뀔 때까지 인터넷 연결 없이 문서를 만들 수 있습니다.
+- CDN에 접속할 수 없는 PC에서는 다른 PC에서 `openui-styles.css`와 `openui-bundle.min.js`를 내려받아 저장하면 됩니다. 내려받을 주소와 저장할 경로는 오류 메시지에 파일별로 표시됩니다.
+
+## simple-doc-fix 사용 방법
+
+- 이미 만든 문서를 고쳐 달라고 요청하면 에이전트가 이 스킬을 스스로 실행합니다. 예: `guide.html에 제거 방법 섹션을 추가해줘`. 직접 호출할 수도 있습니다. 단어나 숫자 하나만 바꾸는 요청은 HTML을 바로 고치는 편이 빠르므로 이 스킬을 거치지 않을 수 있습니다.
+- HTML의 `<meta name="generator" content="simple-doc">` 태그로 대상 문서를 구분합니다. 이 태그는 첫 버전부터 들어 있으므로 이전에 만든 문서에도 적용됩니다.
+- HTML 전체를 읽지 않고 본문 조각만 추출하여 수정한 뒤, 같은 제목, 날짜, 레이아웃으로 다시 빌드합니다. 목차와 자동 검사도 함께 갱신됩니다.
+- 본문을 제외한 부분은 설치된 버전의 simple-doc으로 다시 만듭니다. 스타일을 직접 고친 문서라면 그 변경 사항이 사라지므로 먼저 확인을 요청합니다.
+- 이 스킬이 없는 에이전트도 HTML을 직접 고칠 수 있습니다. 본문과 목차가 일반 텍스트로 들어 있기 때문입니다.
 
 ## 개발
 

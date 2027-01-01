@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="simple-doc">
+<title>acme-tools 안내</title>
+<script>try{var t=localStorage.getItem("sd-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-openui-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@0.2.4/dist/openui-styles.css" integrity="sha384-yf4Z0I2dFT5fOYebCSGTJ5MqbAT7o21aaaJx/VyrSgyxaPKh/SSvR4IlGXFlu7J7" crossorigin="anonymous" media="print" onload="this.media='all'">
+<style>
+/* simple-doc base: tokens, shell, table of contents, responsive, print.
+   Colors come from OpenUI's own variables so the shell and the OpenUI body
+   switch to dark mode together; the fallbacks apply when OpenUI's CSS is unavailable. */
+html:root {
+  /* OpenUI's text tokens fix their font to "Inter", sans-serif; the shell uses the same stack so the page reads as one. */
+  --sd-font: "Inter", sans-serif;
+  --sd-mono: "SFMono-Regular", Menlo, monospace;
+  --sd-bg: var(--openui-background, #f7f7f7);
+  --sd-surface: var(--openui-foreground, #fff);
+  --sd-text: var(--openui-text-neutral-primary, #111);
+  --sd-muted: var(--openui-text-neutral-secondary, #5f5f5f);
+  --sd-border: var(--openui-border-default, rgba(0, 0, 0, .08));
+  --sd-accent: var(--openui-interactive-accent-default, #2f5bea);
+  --sd-sunk: var(--openui-sunk, rgba(0, 0, 0, .04));
+  --sd-toc-w: 272px;
+  --sd-content-w: 800px;
+  --sd-topbar-h: 52px;
+  color-scheme: light dark;
+}
+
+/* Text size. The one knob is html's font-size: the shell is in rem, and OpenUI's text tokens, which are
+   fixed in px, are restated here in the same proportions in rem so the OpenUI body follows it too.
+   :root:root outranks OpenUI's dark theme rules, which set the same tokens again. */
+html { font-size: 90%; }
+html:root:root {
+  --openui-text-body-xs: 400 .75rem/1.5 var(--sd-font);
+  --openui-text-body-xs-heavy: 560 .75rem/1.5 var(--sd-font);
+  --openui-text-body-sm: 400 .875rem/1.5 var(--sd-font);
+  --openui-text-body-sm-heavy: 560 .875rem/1.5 var(--sd-font);
+  --openui-text-body-default: 400 1rem/1.5 var(--sd-font);
+  --openui-text-body-default-heavy: 560 1rem/1.5 var(--sd-font);
+  --openui-text-body-lg: 400 1.125rem/1.5 var(--sd-font);
+  --openui-text-body-lg-heavy: 560 1.125rem/1.5 var(--sd-font);
+  --openui-text-heading-xs: 600 1rem/1.25 var(--sd-font);
+  --openui-text-heading-sm: 600 1.125rem/1.25 var(--sd-font);
+  --openui-text-heading-md: 600 1.5rem/1.1 var(--sd-font);
+  --openui-text-heading-lg: 600 1.75rem/1.1 var(--sd-font);
+  --openui-text-heading-xl: 700 2rem/1.1 var(--sd-font);
+  --openui-text-label-xs: 400 .75rem/1.25 var(--sd-font);
+  --openui-text-label-xs-heavy: 560 .75rem/1.25 var(--sd-font);
+  --openui-text-label-sm: 400 .875rem/1.25 var(--sd-font);
+  --openui-text-label-sm-heavy: 560 .875rem/1.25 var(--sd-font);
+  --openui-text-label-default: 400 1rem/1.25 var(--sd-font);
+  --openui-text-label-default-heavy: 560 1rem/1.25 var(--sd-font);
+  --openui-text-label-lg: 400 1.125rem/1.25 var(--sd-font);
+  --openui-text-label-lg-heavy: 560 1.125rem/1.25 var(--sd-font);
+  --openui-text-numbers-xs: 400 .75rem/1.5 var(--sd-font);
+  --openui-text-numbers-xs-heavy: 560 .75rem/1.5 var(--sd-font);
+  --openui-text-numbers-sm: 400 .875rem/1.5 var(--sd-font);
+  --openui-text-numbers-sm-heavy: 560 .875rem/1.5 var(--sd-font);
+  --openui-text-numbers-default: 400 1rem/1.5 var(--sd-font);
+  --openui-text-numbers-default-heavy: 560 1rem/1.5 var(--sd-font);
+  --openui-text-numbers-lg: 400 1.125rem/1.5 var(--sd-font);
+  --openui-text-numbers-lg-heavy: 560 1.125rem/1.5 var(--sd-font);
+  --openui-text-numbers-heading-sm: 600 1.125rem/1.25 var(--sd-font);
+  --openui-text-numbers-heading-md: 600 1.5rem/1.1 var(--sd-font);
+  --openui-text-numbers-heading-lg: 600 1.75rem/1.1 var(--sd-font);
+  --openui-text-numbers-heading-xl: 600 2rem/1.1 var(--sd-font);
+  --openui-text-code-sm: 400 .75rem/1.5 var(--sd-mono);
+  --openui-text-code-sm-heavy: 700 .75rem/1.5 var(--sd-mono);
+  --openui-text-code-default: 400 .875rem/1.5 var(--sd-mono);
+  --openui-text-code-default-heavy: 700 .875rem/1.5 var(--sd-mono);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--sd-bg);
+  color: var(--sd-text);
+  font: 1rem/1.7 var(--sd-font);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+a { color: var(--sd-accent); }
+:focus-visible { outline: 2px solid var(--sd-accent); outline-offset: 2px; }
+
+.sd-skip { position: absolute; left: -999px; top: 8px; z-index: 50; padding: 8px 12px; background: var(--sd-surface); }
+.sd-skip:focus { left: 8px; }
+
+/* layout */
+.sd-layout { display: grid; grid-template-columns: var(--sd-toc-w) minmax(0, 1fr); min-height: 100vh; }
+.sd-main { width: 100%; max-width: calc(var(--sd-content-w) + 64px); margin: 0 auto; padding: 40px 32px 96px; min-width: 0; }
+
+/* document header */
+.sd-header { margin-bottom: 32px; padding-bottom: 20px; border-bottom: 1px solid var(--sd-border); }
+.sd-header h1 { margin: 0; font-size: 2rem; line-height: 1.3; letter-spacing: -.02em; }
+.sd-subtitle { margin: 8px 0 0; color: var(--sd-muted); font-size: 1.05rem; }
+.sd-meta { margin: 12px 0 0; color: var(--sd-muted); font-size: .85rem; }
+
+/* loading notice: the page starts with it in place of the body, and it stays where scripts or the OpenUI
+   bundle cannot load. shell.js removes it once the body can render, which shows the body. */
+.sd-loading { padding: 24px; border: 1px solid var(--sd-border); border-radius: 12px; background: var(--sd-surface); }
+.sd-loading p { margin: 6px 0 0; color: var(--sd-muted); }
+.sd-main > .sd-loading ~ * { display: none; }
+
+/* headings that structure the document (and the table of contents). The build gives each an id;
+   headings OpenUI renders inside a block (accordion titles, markdown ##) have none and keep OpenUI's style. */
+.sd-main h2[id], .sd-main h3[id], .sd-main h4[id] { scroll-margin-top: 24px; line-height: 1.35; letter-spacing: -.01em; }
+.sd-main h2[id] { margin: 56px 0 16px; padding-bottom: 8px; font-size: 1.5rem; border-bottom: 1px solid var(--sd-border); }
+.sd-main h3[id] { margin: 36px 0 12px; font-size: 1.2rem; }
+.sd-main h4[id] { margin: 28px 0 10px; font-size: 1.05rem; color: var(--sd-muted); }
+.sd-content > section:first-child > h2:first-child { margin-top: 0; }
+.sd-content p { margin: 0 0 12px; }
+
+/* OpenUI blocks */
+.sd-block { margin: 0 0 20px; min-width: 0; }
+.sd-block:empty { min-height: 48px; border-radius: 12px; background: var(--sd-sunk); }
+/* OpenUI's inline code box is taller than a text line, so boxes on neighbouring lines overlap. */
+.openui-markdown-renderer-code {
+  padding: 0 4px;
+  font-size: .875em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* CodeBlock sets 13px inline on the box and its <code>; restate it in rem so it follows html's font-size */
+.openui-code-block-wrapper [style*="font-size: 13px"] { font-size: .8125rem !important; }
+/* CodeBlock's inline #1e1e1e background matches the dark page, so darken it and add an edge to set it apart */
+.openui-code-block-wrapper .openui-code-block-syntax-highlighter {
+  background: #131417 !important;
+  border: 1px solid rgba(255, 255, 255, .16);
+}
+/* Copy button: always shown, labelled with the block's language (data-lang from shell.js) in place of the icon.
+   The block is dark in both themes, so the colors are fixed instead of following the theme. */
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button {
+  opacity: 1;
+  width: auto;
+  height: 26px;
+  padding: 0 10px;
+  gap: 4px;
+  font: 500 .75rem/1 var(--sd-mono);
+  color: #e4e6ea;
+  background: #2b2e35;
+  border-color: rgba(255, 255, 255, .32);
+  box-shadow: none;
+}
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button .openui-icon-button-icon { display: none; }
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button::before { content: attr(data-lang); }
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button:not([data-lang])::before { content: "copy"; }
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button:hover {
+  color: #fff;
+  background: #3b3f48;
+  border-color: rgba(255, 255, 255, .55);
+}
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button:focus-visible { outline-color: #8ab4f8; }
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-icon-button.openui-code-block-copy-button-copied {
+  color: #86efac;
+  background: #173527;
+  border-color: #2f7a52;
+}
+/* the check mark comes after the label in the DOM; order puts it first */
+.openui-code-block-wrapper .openui-code-block-copy-button.openui-code-block-copy-button-copied::after { content: "\2713"; order: -1; }
+/* OpenUI hides the horizontal scrollbar of a wide table; show a thin one so readers see there is more */
+.openui-scrollable-table-scroll-container { scrollbar-width: thin; scrollbar-color: var(--sd-muted) transparent; }
+.openui-scrollable-table-scroll-container::-webkit-scrollbar { display: block; height: 8px; }
+.openui-scrollable-table-scroll-container::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--sd-muted); }
+.openui-scrollable-table-scroll-container::-webkit-scrollbar-track { background: transparent; }
+/* diagrams: an inline <svg> in a <figure>; it scales down to the column and inherits the theme's text color */
+.sd-content figure { margin: 0 0 20px; color: var(--sd-text); }
+.sd-content figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto; font-family: var(--sd-font); }
+.sd-content figcaption { margin-top: 8px; color: var(--sd-muted); font-size: .875rem; text-align: center; }
+
+/* table of contents */
+.sd-toc {
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  padding: 28px 16px 40px 20px;
+  border-right: 1px solid var(--sd-border);
+  background: var(--sd-surface);
+  font-size: .9rem; line-height: 1.45;
+}
+.sd-toc-head { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; }
+.sd-toc-title { flex: 1; min-width: 0; color: var(--sd-text); font-weight: 700; font-size: 1rem; text-decoration: none; }
+
+/* theme button: data-openui-theme on <html> forces OpenUI's light or dark theme; without it the system setting applies */
+.sd-theme, .sd-toc-hide {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: 1px solid var(--sd-border); border-radius: 8px;
+  background: transparent; color: var(--sd-muted); cursor: pointer;
+}
+.sd-theme:hover, .sd-toc-hide:hover { background: var(--sd-sunk); color: var(--sd-text); }
+html:not(.sd-js) .sd-toc-hide { display: none; }
+.sd-icon-sun { display: none; }
+html[data-openui-theme="dark"] .sd-icon-sun { display: block; }
+html[data-openui-theme="dark"] .sd-icon-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-openui-theme="light"]) .sd-icon-sun { display: block; }
+  html:not([data-openui-theme="light"]) .sd-icon-moon { display: none; }
+}
+html:not(.sd-js) .sd-theme { display: none; }
+html[data-openui-theme="dark"] { color-scheme: dark; }
+html[data-openui-theme="light"] { color-scheme: light; }
+
+/* Softer dark theme: OpenUI's default dark is near-black with near-white text (19:1), which tires the eyes
+   and hides table borders. Neutral grays at 13:1 for body text; borders and code boxes stay visible.
+   Applied both when the reader picks dark and when the system is dark and nothing was picked. */
+html:root[data-openui-theme="dark"] {
+  --openui-background: #1f2023; --openui-foreground: #27292d; --openui-popover-background: #27292d;
+  --openui-text-neutral-primary: #e4e6ea; --openui-text-neutral-link: #e4e6ea; --openui-text-accent-primary: #e4e6ea;
+  --openui-text-neutral-secondary: #a3a8b1; --openui-text-accent-secondary: #a3a8b1;
+  --openui-border-default: rgba(255, 255, 255, .11); --openui-border-interactive: rgba(255, 255, 255, .17);
+  --openui-sunk: rgba(255, 255, 255, .06); --openui-sunk-light: rgba(255, 255, 255, .035); --openui-sunk-deep: rgba(255, 255, 255, .1);
+  --openui-elevated: rgba(255, 255, 255, .08); --openui-highlight: rgba(255, 255, 255, .05);
+  --openui-interactive-accent-default: #6ea8ff; --openui-text-brand: #6ea8ff;
+}
+@media (prefers-color-scheme: dark) {
+  html:root:not([data-openui-theme="light"]) {
+    --openui-background: #1f2023; --openui-foreground: #27292d; --openui-popover-background: #27292d;
+    --openui-text-neutral-primary: #e4e6ea; --openui-text-neutral-link: #e4e6ea; --openui-text-accent-primary: #e4e6ea;
+    --openui-text-neutral-secondary: #a3a8b1; --openui-text-accent-secondary: #a3a8b1;
+    --openui-border-default: rgba(255, 255, 255, .11); --openui-border-interactive: rgba(255, 255, 255, .17);
+    --openui-sunk: rgba(255, 255, 255, .06); --openui-sunk-light: rgba(255, 255, 255, .035); --openui-sunk-deep: rgba(255, 255, 255, .1);
+    --openui-elevated: rgba(255, 255, 255, .08); --openui-highlight: rgba(255, 255, 255, .05);
+    --openui-interactive-accent-default: #6ea8ff; --openui-text-brand: #6ea8ff;
+  }
+}
+.sd-toc ul { list-style: none; margin: 0; padding: 0; }
+.sd-toc ul ul { padding-left: 14px; margin: 2px 0 6px; border-left: 1px solid var(--sd-border); }
+.sd-toc a:not(.sd-toc-title) {
+  display: block; padding: 5px 10px; border-radius: 8px;
+  color: var(--sd-muted); text-decoration: none;
+}
+.sd-toc > ul > li > a { color: var(--sd-text); font-weight: 600; }
+.sd-toc a:hover { background: var(--sd-sunk); }
+.sd-toc a[aria-current="true"] { color: var(--sd-accent); background: var(--sd-sunk); }
+
+/* top bar: shown on phones, and on desktops while the contents panel is hidden */
+.sd-topbar {
+  position: sticky; top: 0; z-index: 30;
+  display: none; align-items: center; gap: 12px; height: var(--sd-topbar-h); padding: 0 16px;
+  border-bottom: 1px solid var(--sd-border); background: var(--sd-surface);
+}
+.sd-backdrop { display: none; }
+.sd-menu {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+  border: 1px solid var(--sd-border); border-radius: 999px;
+  background: var(--sd-surface); color: var(--sd-text); font: inherit; font-size: .9rem; cursor: pointer;
+}
+.sd-topbar-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+
+.sd-totop {
+  position: fixed; right: 20px; bottom: 20px; z-index: 20;
+  display: none; padding: 8px 14px; border: 1px solid var(--sd-border); border-radius: 999px;
+  background: var(--sd-surface); color: var(--sd-text); font-size: .85rem; text-decoration: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .08);
+}
+
+@media (min-width: 960px) {
+  .sd-toc-collapsed .sd-layout { display: block; }
+  .sd-toc-collapsed .sd-toc { display: none; }
+  .sd-js .sd-toc-collapsed .sd-topbar { display: flex; }
+  .sd-toc-collapsed .sd-main h2[id], .sd-toc-collapsed .sd-main h3[id], .sd-toc-collapsed .sd-main h4[id] { scroll-margin-top: calc(var(--sd-topbar-h) + 16px); }
+}
+
+@media (max-width: 959px) {
+  .sd-layout { display: block; }
+  .sd-js .sd-topbar { display: flex; }
+  .sd-main { padding: 24px 16px 80px; }
+  .sd-main h2[id], .sd-main h3[id], .sd-main h4[id] { scroll-margin-top: calc(var(--sd-topbar-h) + 16px); }
+  .sd-header h1 { font-size: 1.6rem; }
+  .sd-toc {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 40; height: auto;
+    width: min(86vw, 320px); transform: translateX(-100%);
+    /* hidden while closed, so its shadow does not bleed in at the left edge and its links take no focus */
+    visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s;
+  }
+  .sd-toc-open .sd-toc {
+    transform: none; visibility: visible; transition: transform .2s ease;
+    box-shadow: 0 0 24px rgba(0, 0, 0, .15);
+  }
+  .sd-toc-open .sd-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .35); }
+  html:not(.sd-js) .sd-toc { display: none; }
+}
+
+@media print {
+  .sd-toc, .sd-topbar, .sd-backdrop, .sd-totop, .sd-skip, .sd-tabbar, .sd-filenav, .sd-pager { display: none !important; }
+  .sd-layout { display: block; }
+  .sd-main { max-width: none; padding: 0; }
+  body { background: #fff; }
+  .sd-main h2, .sd-main h3 { break-after: avoid; }
+  .sd-block { break-inside: avoid; }
+}
+
+/* doc: one continuous document. The base shell is the whole layout. */
+
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@0.2.4/dist/openui-bundle.min.js" integrity="sha384-YVAK1qg3zWvwq9Xeld3u4azPJKA9WNCwJ9Eh8h/jkoOpfTTHZlcEXQ5aKgnvX5gu" crossorigin="anonymous"></script>
+</head>
+<body class="sd-layout-doc">
+<a class="sd-skip" href="#sd-main">본문으로 건너뛰기</a>
+<div class="sd-topbar"><button class="sd-menu" type="button" aria-controls="sd-toc" aria-expanded="false">&#9776; 목차</button><span class="sd-topbar-title">acme-tools 안내</span></div>
+<div class="sd-layout">
+<nav id="sd-toc" class="sd-toc" aria-label="목차"><div class="sd-toc-head"><a class="sd-toc-title" href="#top">acme-tools 안내</a><button class="sd-theme" type="button" aria-label="다크/라이트 모드 전환" title="다크/라이트 모드 전환"><svg class="sd-icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sd-icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button class="sd-toc-hide" type="button" aria-controls="sd-toc" aria-label="목차 닫기" title="목차 닫기"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M16 15l-3-3 3-3"/></svg></button></div><ul><li><a href="#개요">개요</a><ul><li><a href="#도구-비교">도구 비교</a></li></ul></li><li><a href="#설치">설치</a></li><li><a href="#운영">운영</a><ul><li><a href="#배포-절차">배포 절차</a></li><li><a href="#장애-대응">장애 대응</a></li></ul></li></ul></nav>
+<main id="sd-main" class="sd-main">
+<header class="sd-header" id="top"><h1>acme-tools 안내</h1><p class="sd-subtitle">사내 도구 소개</p><p class="sd-meta">2027-01-02</p></header>
+
+<div class="sd-loading"><strong>본문을 불러오는 중입니다.</strong><p>이 안내가 계속 보이면 네트워크 연결과 스크립트 실행이 가능한 환경인지 확인해 주세요. 앱 안에서 열었다면 Chrome, Safari 등의 브라우저로 다시 열어 주세요.</p></div>
+
+<div class="sd-content">
+<section>
+  <h2 id="개요">개요</h2>
+  <script type="text/openui-lang">
+root = Card([intro, facts])
+intro = MarkDownRenderer("acme-tools는 사내 배포를 돕는 명령줄 도구 모음입니다.\n\n필요한 도구만 골라 설치할 수 있습니다.")
+facts = EntityList([{left: "도구 수", right: "3"}, {left: "지원 환경", right: "Linux, macOS"}], "small")
+</script>
+  <section>
+    <h3 id="도구-비교">도구 비교</h3>
+    <script type="text/openui-lang">
+root = Card([tbl])
+tbl = Table([
+  Col("도구", ["acme-build", "acme-deploy", "acme-watch"]),
+  Col("역할", ["이미지 빌드", "서버 배포", "로그 감시"]),
+  Col("기본 포트", [8080, 9090, 7070], "number")
+])
+</script>
+  </section>
+</section>
+<section>
+  <h2 id="설치">설치</h2>
+  <script type="text/openui-lang">
+root = Card([steps, cmd, note])
+steps = Steps([
+  StepsItem("저장소 추가", "컴퓨터마다 한 번만 등록합니다."),
+  StepsItem("도구 설치", "필요한 도구를 고릅니다.")
+])
+cmd = CodeBlock("bash", "acme repo add main\nacme install acme-build")
+note = Callout("info", "권한", "설치에는 관리자 권한이 필요합니다.")
+</script>
+</section>
+<section>
+  <h2 id="운영">운영</h2>
+  <section>
+    <h3 id="배포-절차">배포 절차</h3>
+    <script type="text/openui-lang">
+root = Card([md])
+md = MarkDownRenderer("배포는 **평일 오전**에만 진행합니다.\n\n- 배포 전에 상태를 확인합니다.\n- 배포 후 30분 동안 로그를 봅니다.")
+</script>
+  </section>
+  <section>
+    <h3 id="장애-대응">장애 대응</h3>
+    <script type="text/openui-lang">
+root = Card([t])
+t = Table([Col("증상", ["응답 없음", "느린 응답"]), Col("조치", ["재시작", "로그 확인"])])
+</script>
+  </section>
+</section>
+</div>
+
+</main>
+</div>
+<div class="sd-backdrop"></div>
+<a class="sd-totop" href="#top">&#8593; 맨 위로</a>
+<script>
+/* simple-doc shell: renders the OpenUI blocks and drives the table of contents,
+   the mobile drawer and the tabs. Inlined by build_page.py; runs after the
+   deferred OpenUI bundle, or without it when the bundle could not load: the
+   page then keeps the loading notice it starts with in place of the body. */
+(function () {
+  var d = document, html = d.documentElement, body = d.body;
+  html.classList.add("sd-js");
+
+  function mountBlocks() {
+    var O = window.__OpenUI;
+    if (!O) return;
+    var blocks = d.querySelectorAll('script[type="text/openui-lang"]');
+    Array.prototype.forEach.call(blocks, function (s, i) {
+      var host = d.createElement("div");
+      host.className = "sd-block";
+      s.parentNode.insertBefore(host, s.nextSibling);
+      var src = s.textContent.trim();
+      O.createRoot(host).render(O.React.createElement(O.Renderer, {
+        response: src,
+        library: O.openuiChatLibrary,
+        publishObservability: false,
+        onError: function (errors) {
+          if (errors && errors.length) console.error("[simple-doc] OpenUI block " + (i + 1) + ": " + errors.map(function (e) {
+            return [e.component, e.statementId, e.path, e.message || e.code].filter(Boolean).join(" ");
+          }).join(" | "));
+        }
+      }));
+    });
+    d.querySelector(".sd-loading").remove(); // shows the body: base.css hides it while the notice is there
+    // React mounts the blocks later, and Tabs or Accordion can mount a CodeBlock on demand.
+    new MutationObserver(labelCopyButtons).observe(body, { childList: true, subtree: true });
+    holdTarget();
+  }
+
+  // A link to page.html#heading: the browser scrolls there before the blocks render, and they then push the
+  // heading away. Keep it in place while the page grows, until the reader scrolls.
+  function holdTarget() {
+    var t = target();
+    if (!t || !window.ResizeObserver) return;
+    var ro = new ResizeObserver(function () { t.scrollIntoView({ behavior: "instant" }); });
+    var stop = function () { ro.disconnect(); };
+    ro.observe(d.querySelector(".sd-content"));
+    ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (type) {
+      window.addEventListener(type, stop, { once: true, passive: true });
+    });
+    setTimeout(stop, 5000);
+  }
+
+  // CodeBlock's copy button: base.css shows data-lang, the block's language, in place of the icon.
+  function labelCopyButtons() {
+    Array.prototype.forEach.call(d.querySelectorAll(".openui-code-block-copy-button:not([data-lang])"), function (b) {
+      var code = b.parentNode.querySelector("code");
+      var m = code && /(?:^|\s)language-(\S+)/.exec(code.className);
+      if (m) b.setAttribute("data-lang", m[1]);
+    });
+  }
+
+  // Tabs: a link to any element inside a tab panel opens that panel first.
+  var panels = d.querySelectorAll(".sd-tab-panel");
+  var tabs = d.querySelectorAll(".sd-tabbar a");
+  function showTabFor(el) {
+    var panel = el && el.closest ? el.closest(".sd-tab-panel") : null;
+    if (!panel) return false;
+    Array.prototype.forEach.call(panels, function (p) { p.classList.toggle("sd-active", p === panel); });
+    Array.prototype.forEach.call(tabs, function (a) {
+      a.setAttribute("aria-selected", decodeURIComponent(a.hash.slice(1)) === panel.id ? "true" : "false");
+    });
+    return true;
+  }
+  function target() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    return id ? d.getElementById(id) : null;
+  }
+  if (panels.length) {
+    var t0 = target();
+    if (!showTabFor(t0)) showTabFor(panels[0]);
+    window.addEventListener("hashchange", function () {
+      var t = target();
+      if (showTabFor(t)) t.scrollIntoView();
+    });
+  }
+
+  // Contents panel: a drawer on phones, a column that can be hidden on desktops.
+  var menu = d.querySelector(".sd-menu");
+  var hide = d.querySelector(".sd-toc-hide");
+  var desktop = window.matchMedia("(min-width: 960px)");
+  function setOpen(open) {
+    body.classList.toggle("sd-toc-open", open);
+    if (menu) menu.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  function setCollapsed(collapsed) {
+    body.classList.toggle("sd-toc-collapsed", collapsed);
+    if (menu) menu.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    var next = collapsed ? menu : hide;
+    if (next) next.focus();
+  }
+  if (menu) menu.addEventListener("click", function () {
+    if (desktop.matches) setCollapsed(false);
+    else setOpen(!body.classList.contains("sd-toc-open"));
+  });
+  if (hide) hide.addEventListener("click", function () {
+    if (desktop.matches) setCollapsed(true);
+    else setOpen(false);
+  });
+  var backdrop = d.querySelector(".sd-backdrop");
+  if (backdrop) backdrop.addEventListener("click", function () { setOpen(false); });
+  d.addEventListener("keydown", function (e) { if (e.key === "Escape") setOpen(false); });
+  var toc = d.querySelector(".sd-toc");
+  if (toc) toc.addEventListener("click", function (e) { if (e.target.closest("a")) setOpen(false); });
+
+  // Theme button: switch to the opposite of what is showing now and remember it.
+  var themeBtn = d.querySelector(".sd-theme");
+  if (themeBtn) themeBtn.addEventListener("click", function () {
+    var cur = html.getAttribute("data-openui-theme") ||
+      (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    var next = cur === "dark" ? "light" : "dark";
+    html.setAttribute("data-openui-theme", next);
+    try { localStorage.setItem("sd-theme", next); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
+  });
+
+  // Highlight the heading being read.
+  var links = {};
+  Array.prototype.forEach.call(d.querySelectorAll(".sd-toc a[href^='#']"), function (a) {
+    links[decodeURIComponent(a.getAttribute("href").slice(1))] = a;
+  });
+  var current = null;
+  function activate(id) {
+    var a = links[id];
+    if (!a || a === current) return;
+    if (current) current.removeAttribute("aria-current");
+    current = a;
+    a.setAttribute("aria-current", "true");
+  }
+  var heads = d.querySelectorAll(".sd-content h2[id], .sd-content h3[id], .sd-content h4[id], .sd-tab-panel[id]");
+  if ("IntersectionObserver" in window && heads.length) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { if (en.isIntersecting) activate(en.target.id); });
+    }, { rootMargin: "0px 0px -70% 0px" });
+    Array.prototype.forEach.call(heads, function (h) { io.observe(h); });
+  }
+
+  if (window.sdReady) window.sdReady.then(mountBlocks); // offline page: offline.js unpacks the bundle first
+  else if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", mountBlocks);
+  else mountBlocks();
+})();
+
+</script>
+</body>
+</html>

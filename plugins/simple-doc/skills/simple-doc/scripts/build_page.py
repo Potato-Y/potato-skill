@@ -7,16 +7,22 @@ the table of contents, inlines the shared CSS and shell script, links the
 pinned OpenUI bundle and writes one self-contained .html file. With --offline
 the page carries the bundle itself, so it opens without a connection.
 
+--extract gets the fragment back out of a built page, and --update rebuilds the
+page from the edited fragment with the settings it already has.
+
 Run with --self-test to check the script itself.
 """
 import argparse
 import base64
+import contextlib
 import datetime
 import gzip
 import hashlib
 import html
+import io
 import json
 import re
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -71,6 +77,13 @@ REMOTE_RE = re.compile(
 REMOTE_IMAGE_RE = re.compile(
     r"""!\[[^\]]*\]\(\s*<?(?:https?:)?//[^\s)>"]*|\bImageBlock\(\s*"\s*(?:https?:)?//[^\s"]*""")
 CODE_BLOCK_RE = re.compile(r"""\bCodeBlock\(\s*"(?:[^"\\]|\\.)*"\s*,\s*"(?:[^"\\]|\\.)*\"""", re.S)
+# A built page: the head and header, the content, then the optional pager.
+PAGE_RE = re.compile(r'(.*?)<div class="sd-content">\n(.*)\n</div>\n(?:<nav class="sd-pager">.*?</nav>)?\n</main>', re.S)
+IMAGE_TYPES = ("png", "jpeg", "webp", "gif")
+LOCAL_IMAGE_RE = re.compile(r'\bsrc="@@([^"]+)@@"')
+DATA_IMAGE_RE = re.compile(rf'\bsrc="data:image/({"|".join(IMAGE_TYPES)});base64,([^"]+)"')
+# Wider than LOCAL_IMAGE_RE on purpose: any spelling of a src that starts with @@.
+LOCAL_MARK_RE = re.compile(r"""\bsrc\s*=\s*["']?\s*@@""", re.I)
 
 
 # Components of openuiChatLibrary in react-ui 0.20.0 (see references/openui-lang.md).
@@ -467,33 +480,171 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
     return page, stats
 
 
+def edit_parts(content, markup, script=lambda block: block):
+    """Edit the markup and the <script> blocks separately."""
+    out, end = [], 0
+    for m in SCRIPT_RE.finditer(content):
+        out += [markup(content[end:m.start()]), script(m.group(0))]
+        end = m.end()
+    return "".join(out) + markup(content[end:])
+
+
+def read_page(page):
+    """The inverse of build(): the fragment of a built page, and the settings as build() keywords."""
+    found = PAGE_RE.match(page)
+    head = found.group(1) if found else page
+    if '<meta name="generator" content="simple-doc">' not in head:
+        raise BuildError("not a page that simple-doc built")
+    if not found:
+        raise BuildError("cannot find the content of the page; another tool may have rewritten it")
+
+    def field(pattern, default=None):
+        m = re.search(pattern, head, re.S)
+        if not m and default is None:
+            raise BuildError("cannot find the settings of the page; another tool may have rewritten it")
+        return html.unescape(m.group(1)) if m else default
+
+    filenav = re.search(r'<nav class="sd-filenav".*?</nav>', head, re.S)
+    openui_css = re.search(r'<style id="sd-openui-css"( data-allow-remote)?>', head)
+    settings = {
+        "layout": field(r'<body class="sd-layout-(\w+)"'),
+        "title": field(r"<title>(.*?)</title>"),
+        "subtitle": field(r'<p class="sd-subtitle">(.*?)</p>', ""),
+        "lang": field(r'<html lang="([^"]*)">'),
+        "date": field(r'<p class="sd-meta">(.*?)</p>'),
+        "nav": [(html.unescape(f), html.unescape(label)) for f, label in re.findall(
+            r'<li><a href="([^"]*)"[^>]*>(.*?)</a></li>', filenav.group(0), re.S)] if filenav else None,
+        "offline": bool(openui_css),
+        "allow_remote": bool(openui_css and openui_css.group(1)),
+    }
+
+    def unsize_svg(m):
+        tag = "<svg" + m.group(1)
+        return tag if size_svg(tag, []) == m.group(0) else m.group(0)
+
+    def markup(text):
+        # data-tab goes where build() found it: after the first attributes, before the rest.
+        text = re.sub(r'<section class="sd-tab-panel"([^>]*?\s)((?:\s[^>]*)?) data-tab="([^"]*)">',
+                      r'<section\1data-tab="\3"\2>', text)
+        return re.sub(r'<svg width="[^"]*" height="[^"]*"([^>]*>)', unsize_svg, text)
+
+    def newlines(m):
+        if m.group(0).startswith("//"):
+            return m.group(0)
+        return re.sub(r"\\(.)", lambda e: "\n" if e.group(1) == "n" else e.group(0), m.group(0), flags=re.S)
+
+    def script(block):
+        return re.sub(r'"(?:[^"\\]|\\.)*"|//[^\n]*', newlines, block, flags=re.S)
+
+    return edit_parts(found.group(2), markup, script), settings
+
+
+def embed_images(fragment, base):
+    """Put the file behind each src="@@path@@" into the fragment; a relative path starts at base."""
+    def data_uri(m):
+        file = base / m.group(1)
+        kind = file.suffix.lower()[1:].replace("jpg", "jpeg")
+        if kind not in IMAGE_TYPES:
+            raise BuildError(f"only png, jpg, webp and gif images can be embedded: {file}")
+        try:
+            data = file.read_bytes()
+        except OSError as e:
+            raise BuildError(f"cannot read the image {file}: {e.strerror}")
+        return f'src="data:image/{kind};base64,{base64.b64encode(data).decode()}"'
+
+    def markup(text):
+        text = LOCAL_IMAGE_RE.sub(data_uri, text)
+        if LOCAL_MARK_RE.search(text):
+            raise BuildError('write an image to embed as src="@@path@@"')
+        return text
+
+    return edit_parts(fragment, markup)
+
+
+def split_images(fragment):
+    """The inverse of embed_images(): the fragment with src="@@path@@", and the image bytes by path."""
+    images = {}
+
+    def take(m):
+        try:
+            data = base64.b64decode(m.group(2), validate=True)
+        except ValueError:
+            return m.group(0)
+        if base64.b64encode(data).decode() != m.group(2):
+            return m.group(0)
+        path = f"images/{hashlib.sha256(data).hexdigest()[:12]}.{m.group(1)}"
+        images[path] = data
+        return f'src="@@{path}@@"'
+
+    def markup(text):
+        # The page may come from a stranger, and --update would embed the local file this names.
+        if LOCAL_MARK_RE.search(text):
+            raise BuildError('the page has a src="@@...", which would pull a local file into it; remove it first')
+        return DATA_IMAGE_RE.sub(take, text)
+
+    return edit_parts(fragment, markup), images
+
+
+def extract_page(page, out):
+    """Write the fragment of a page and its images; without out, to a new temporary directory."""
+    if out and out.resolve() == page.resolve():
+        raise BuildError("--out would overwrite the page")
+    fragment, settings = read_page(page.read_text(encoding="utf-8"))
+    fragment, images = split_images(fragment)
+    out = (out or Path(tempfile.mkdtemp(prefix="simple-doc-"), page.name)).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(fragment, encoding="utf-8")
+    for path, data in images.items():
+        (out.parent / path).parent.mkdir(exist_ok=True)
+        (out.parent / path).write_bytes(data)
+    result = {"fragment": str(out), "settings": settings}
+    if images:
+        result["images"] = [str(out.parent / path) for path in images]
+    return result
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--layout", choices=LAYOUTS, default="doc")
+    ap.add_argument("--extract", metavar="PAGE",
+                    help="write the fragment of a built page to --out (default: a new temporary directory)")
+    ap.add_argument("--update", metavar="PAGE",
+                    help="rebuild a page from --in with its own settings; an option given here overrides one")
+    ap.add_argument("--layout", choices=LAYOUTS, help="default: doc")
     ap.add_argument("--title")
-    ap.add_argument("--subtitle", default="")
-    ap.add_argument("--lang", default="ko", help="document language: ko (default) or en labels")
+    ap.add_argument("--subtitle")
+    ap.add_argument("--lang", help="document language: ko (default) or en labels")
     ap.add_argument("--date", help="date shown under the title (default: today)")
     ap.add_argument("--in", dest="src", help="content fragment file")
-    ap.add_argument("--out", help="output .html path")
+    ap.add_argument("--out", help="output .html path (--update: default is the page itself)")
     ap.add_argument("--nav", action="append", default=[], help="multi only: file=label, once per file, in order")
-    ap.add_argument("--offline", action="store_true",
+    ap.add_argument("--offline", action="store_true", default=None,
                     help="carry the OpenUI bundle so the page opens without a connection (about 1.25 MB)")
-    ap.add_argument("--allow-remote", action="store_true",
+    ap.add_argument("--allow-remote", action="store_true", default=None,
                     help="--offline only: keep files the page loads from the web, which the user agreed to")
     ap.add_argument("--no-check", action="store_true", help="skip the browser check (check_page.py)")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args(argv)
     if a.self_test:
         return self_test()
-    if not (a.title and a.src and a.out):
+    if a.extract and a.update:
+        ap.error("--extract and --update are separate steps")
+    if a.update and not a.src:
+        ap.error("--update needs --in")
+    if not (a.extract or a.update or (a.title and a.src and a.out)):
         ap.error("--title, --in and --out are required")
-    if a.allow_remote and not a.offline:
-        ap.error("--allow-remote is only for --offline")
-    out = Path(a.out)
     try:
-        page, stats = build(Path(a.src).read_text(encoding="utf-8"), a.layout, a.title, out.name,
-                            a.subtitle, a.lang, a.date, parse_nav(a.nav), a.offline, a.allow_remote)
+        if a.extract:
+            print(json.dumps(extract_page(Path(a.extract), a.out and Path(a.out)), ensure_ascii=False))
+            return 0
+        out, src = Path(a.out or a.update), Path(a.src)
+        settings = read_page(Path(a.update).read_text(encoding="utf-8"))[1] if a.update else {"layout": "doc"}
+        given = {k: getattr(a, k) for k in ("layout", "title", "subtitle", "lang", "date", "offline", "allow_remote")}
+        settings.update({k: v for k, v in given.items() if v is not None})
+        if a.nav or settings["layout"] != "multi":
+            settings["nav"] = parse_nav(a.nav)
+        if settings.get("allow_remote") and not settings.get("offline"):
+            ap.error("--allow-remote is only for --offline")
+        page, stats = build(embed_images(src.read_text(encoding="utf-8"), src.parent), out_name=out.name, **settings)
     except BuildError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -503,7 +654,7 @@ def main(argv=None):
         shared = out.parent / stats["shared_bundle"]
         shared.parent.mkdir(exist_ok=True)
         shared.write_text(openui_payload(), encoding="utf-8")
-    result = {"out": str(out.resolve()), "bytes": out.stat().st_size, "layout": a.layout, **stats}
+    result = {"out": str(out.resolve()), "bytes": out.stat().st_size, "layout": settings["layout"], **stats}
     if not a.no_check:
         sys.dont_write_bytecode = True
         from check_page import check
@@ -646,6 +797,89 @@ md = MarkDownRenderer("첫 줄
         assert main(["--title", "T", "--in", str(src), "--out", str(Path(tmp, "a.html")), "--no-check", "--offline",
                      "--layout", "multi", "--nav", "index.html=I", "--nav", "a.html=A"]) == 0
         assert Path(tmp, f"index-asset/openui-{OPENUI_VERSION}.js").is_file(), "shared bundle not written"
+
+    png = b"\x89PNG\r\n\x1a\n-not-a-real-image"
+    rich = sample + r"""
+<section><h2>그림 &amp; 코드</h2>
+<figure><svg viewBox="0 0 300 80"><text>t</text></svg></figure>
+<figure><img src="data:image/png;base64,%s" alt="a"></figure>
+<script type="text/openui-lang">
+// a comment keeps its \n
+root = Card([c, d])
+c = CodeBlock("python", "print('a\\n')\nprint('src=@@x.png@@')")
+d = CodeBlock("diff", "@@ -1,2 +1,2 @@\n-a\n+b")
+</script></section>
+""" % base64.b64encode(png).decode()
+    rich_tabs = tabs + '<section id="own" data-tab="A &amp; B" aria-label="x  y"><h2>다</h2></section>' + rich
+    title = 'A & B "q" \'s\' <x>'
+    for layout, offline, src in (("doc", False, rich), ("sections", False, rich), ("tabs", False, rich_tabs),
+                                 ("multi", False, rich), ("doc", True, rich), ("multi", True, rich)):
+        given = {"layout": layout, "title": title, "subtitle": "s & <t>", "lang": "en", "date": "2026-01-01",
+                 "nav": [("a.html", 'A & "B"'), ("b.html", "B")] if layout == "multi" else None,
+                 "offline": offline, "allow_remote": offline}
+        page = build(src, out_name="a.html", **given)[0]
+        fragment, settings = read_page(page)
+        assert settings == given, settings
+        assert build(fragment, out_name="a.html", **settings)[0] == page, f"{layout}: the round trip changed the page"
+    assert '<section id="tab-첫째"' in read_page(build(rich_tabs, "tabs", "T", "a.html")[0])[0]
+    assert "// a comment keeps its \\n\n" in fragment and "print('a\\\\n')\nprint(" in fragment, fragment
+    assert "@@ -1,2 +1,2 @@\n-a\n+b" in fragment and '<svg viewBox="0 0 300 80">' in fragment, fragment
+    page = build(fragment.replace(">그림 &amp; 코드</h2>", ">새 제목</h2>"), out_name="a.html", **settings)[0]
+    assert '<h2 id="그림-코드">새 제목</h2>' in page and '<a href="#그림-코드">새 제목</a>' in page
+    for bad in (page.replace('content="simple-doc"', 'content="x"'), page.replace('<div class="sd-content">\n', "<div>")):
+        try:
+            read_page(bad)
+        except BuildError:
+            pass
+        else:
+            raise AssertionError("a page that simple-doc did not write must be refused")
+
+    def run(*argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main([str(x) for x in argv])
+        return code, json.loads(out.getvalue()) if code == 0 else err.getvalue()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        src, page, fragment = Path(tmp, "c.html"), Path(tmp, "p.html"), Path(tmp, "f", "p.html")
+        Path(tmp, "shot.png").write_bytes(png)
+        src.write_text(re.sub(r'src="data:[^"]+"', 'src="@@shot.png@@"', rich), encoding="utf-8")
+        assert run("--title", title, "--date", "2026-01-01", "--in", src, "--out", page, "--no-check")[0] == 0
+        built = page.read_bytes()
+        assert base64.b64encode(png) in built and b"shot.png" not in built
+        code, result = run("--extract", page, "--out", fragment)
+        assert code == 0 and result["fragment"] == str(fragment.resolve()) and result["settings"]["title"] == title
+        assert [Path(x).read_bytes() for x in result["images"]] == [png], result
+        assert "base64" not in fragment.read_text(encoding="utf-8")
+        assert run("--update", page, "--in", fragment, "--no-check")[0] == 0
+        assert page.read_bytes() == built, "the round trip through files changed the page"
+        assert run("--update", page, "--in", fragment, "--title", "New", "--no-check")[0] == 0
+        assert page.read_bytes() == built.replace(html.escape(title).encode(), b"New")
+
+        built = page.read_bytes()
+        text = fragment.read_text(encoding="utf-8")
+        for bad in (text.replace("root = Card([md])", "root = Card([gone])"), text.replace(".png@@", ".key@@"),
+                    text.replace(".png@@", "-missing.png@@"), re.sub('"(@@images.+?@@)"', r"'\1'", text)):
+            assert bad != text
+            fragment.write_text(bad, encoding="utf-8")
+            assert run("--update", page, "--in", fragment, "--no-check")[0] == 1
+            assert page.read_bytes() == built, "a failed update must leave the page alone"
+
+        for mark in ('src="@@/etc/passwd@@"', "src='@@/etc/passwd@@'", 'SRC = "@@/etc/passwd@@"', "src=@@/etc/passwd@@"):
+            page.write_text(build(sample + f"<img {mark}>", "doc", "T", "p.html")[0], encoding="utf-8")
+            fragment.unlink(missing_ok=True)
+            code, err = run("--extract", page, "--out", fragment)
+            assert code == 1 and "local file" in err and not fragment.exists(), f"{mark} must be refused"
+
+        page.write_text(build(sample, "doc", "T", "p.html")[0], encoding="utf-8")
+        results = [run("--extract", page)[1] for _ in range(2)]
+        dirs = [Path(r["fragment"]).parent for r in results]
+        try:
+            assert dirs[0] != dirs[1] and "images" not in results[0], results
+            assert run("--update", page, "--in", dirs[0] / "p.html", "--no-check")[0] == 0
+        finally:
+            for d in dirs:
+                shutil.rmtree(d)
     print("self-test passed")
     return 0
 

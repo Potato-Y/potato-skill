@@ -171,24 +171,9 @@ Put what matters in the image in `alt` or the text, for readers that cannot
 see it. Keep the `style`: without it a large image overflows a phone.
 
 For **separate files**, `src` is the relative path, as above. For **one file**,
-write `src="@@/path/to/shot.webp@@"` instead, then swap in the image data and
-pass the new file to `--in`:
-
-```bash
-python3 - content.html content.embedded.html <<'E'
-import base64, pathlib, re, sys
-def uri(m):
-    f = pathlib.Path(m[1])
-    ext = f.suffix.lower()[1:].replace("jpg", "jpeg")
-    return f'src="data:image/{ext};base64,{base64.b64encode(f.read_bytes()).decode()}"'
-src, out = map(pathlib.Path, sys.argv[1:])
-out.write_text(re.sub('src="@@(.+?)@@"', uri, src.read_text("utf-8")), "utf-8")
-E
-```
-
-Never type or read the base64 yourself: edit the fragment with the `@@` paths
-and run this again. To read a page that already has embedded images, strip
-them first: `sed -E 's/data:image[^"]+/[image]/g' page.html`.
+write `src="@@/path/to/shot.webp@@"` instead: the build embeds the file. A
+relative path there starts from the fragment's directory. Never type or read
+the base64 yourself.
 
 ## 4. Build
 
@@ -248,8 +233,8 @@ under `check` (about two seconds; `--no-check` turns it off):
 - Shoot the whole page only when the user asks to see it:
   `python3 "$C" page.html --shot out.png --width 390 --theme dark`.
 
-The build does not check images. Make sure every relative `src` and link
-points to a file that exists, and that no `src="@@` is left in the output.
+The build does not check relative paths. Make sure every relative `src` and
+link points to a file that exists.
 
 Tell the user, briefly:
 - the file path (or paths for `multi`) and the size,

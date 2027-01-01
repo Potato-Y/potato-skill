@@ -238,32 +238,133 @@ A problem you find yourself while verifying is a finding too: confirm it the
 same way, rate it on the same scale and credit it to `verification`, so the
 user sees every issue in one ranking.
 
-Report to the user:
-1. The verdict: which confirmed issues need fixing, in one or two sentences,
-   then the confirmed counts, for example `Critical 1 · High 2 · Medium 0 · Low 3`.
-2. The scope: repo, target mode, files, excluded files, the host and terminal
-   manager found, and the reviewer/model/effort/skill/method list, including
-   reviewers left out and why.
-3. The confirmed findings grouped by severity, Critical first, each group
-   headed with its action from the table (for example
-   `Critical: fix before merge`). For each finding give `file:line`, who found
-   it, the fix, and the failure scenario as short steps (the input, the path
-   through the code, what breaks) rather than one long sentence: the user scans
-   this section to decide what to fix. Write the rating as the severity alone
-   on its own line, with the reason (and any reviewer label that differs) on
-   an indented line below it, so the level reads at a glance.
-   A refuted claim about the same code or problem goes inside that finding:
-   say what was wrong and whether anything still needs fixing, so each issue
-   reaches one conclusion in one place.
-4. Unverified findings, in their own section.
-5. A comparison table with one row per reviewer and fixed columns (method,
-   verdict, findings caught per severity) when two or more reviewers ran.
-   Never add a column per finding: the table grows unreadable as findings
-   pile up.
-6. What nobody checked (no app run, etc.) and where the reports are
-   (`<reports>`; they are kept).
-7. Refuted claims that match no finding, last, one line each: `file:line`,
-   the reviewer, and why it is wrong.
+### Report
+
+Do step 7 first, since the report states its result. Then make this report your
+whole final message. The user runs this skill from different hosts and compares
+the results, so the report has to look the same whichever model writes it: keep
+the template's sections, fields, order and markdown, and add none of your own.
+
+````markdown
+## multi-review result: <repo name>, <target>
+
+**Verdict:** <which confirmed issues need fixing, in one or two sentences>
+
+`Critical 0 · High 1 · Medium 1 · Low 1`
+
+### Scope
+- **Repo:** `<repo>`
+- **Target:** <mode>, `<base>` → `<head>`, <n> files
+- **Excluded files:** <paths and why, or none>
+- **Environment:** host <cli>, terminal manager <name, or none>
+- **Reviewers:**
+  - <cli> `<model>` <effort>, `<skill_line>`: <method>
+  - <cli> `<model>` <effort>, `<skill_line>`: left out, <why>
+- **Run notes:** <what happened during the run: a dialog you answered, a reviewer you resumed>
+
+### High: fix before merge
+
+**1. <what is wrong, in one sentence>**
+`<path>:<line>` · Found by: <cli>, <cli>
+- Failure scenario:
+  1. <the input or state>
+  2. <the path through the code>
+  3. <what breaks>
+- Confirmed: <what came out when you reproduced it>
+- Refuted part: <what a reviewer got wrong about this problem, and what still needs fixing>
+- Fix: <the change to make>
+
+High
+  <why this level, and any reviewer label that differs>
+
+### Medium: fix now or in a follow-up
+
+**2. <a simple finding, with nothing to add>**
+`<path>:<line>` · Found by: <cli>
+- Failure scenario: <one or two sentences>
+- Fix: <the change to make>
+
+Medium
+
+### Low: optional
+- **<what is wrong>** (`<path>:<line>`, <cli>): <what happens because of it, and the fix>
+
+### Unverified findings
+- **<claim>** (`<path>:<line>`, <cli>): <what is missing to confirm it>
+
+### Reviewer comparison
+| Reviewer | Method | Verdict | Critical | High | Medium | Low |
+|---|---|---|---|---|---|---|
+| <cli> `<model>` | <method> | <its own verdict, in a few words> | 0 | 1 | 1 | 0 |
+
+<one or two sentences on what the table does not show, such as which finding only one reviewer caught>
+
+### Not checked and reports
+- **Not checked:**
+  - <one thing nobody checked: an app run, a platform, ...>
+- **Reports:** `<reports>`
+- **Cleanup:** <`removed` value, and whether any reviewer terminal or process is left>
+
+### Refuted claims
+- `<path>:<line>` (<cli>): <the claim, and why it is wrong>
+
+<closing: nothing was changed, and which findings to fix first and why, in one or two sentences>
+````
+
+Filling it in:
+- **Language**: write in the user's language, headings and labels included. The
+  severity names, the method names (`terminal`, `headless`, `subagent`), code
+  and paths stay as they are. Write full sentences, finding titles included; in
+  Korean end them all in `~합니다` style. Only the table cells are short phrases.
+  In Korean use these labels, so that every host picks the same words:
+
+  | Template | Korean |
+  |---|---|
+  | multi-review result | multi-review 결과 |
+  | commit `X` / branch `X` / uncommitted changes (the title's target) | 커밋 `X` / 브랜치 `X` / 커밋하지 않은 변경 |
+  | Verdict / Scope | 판정 / 범위 |
+  | Repo / Target / Excluded files / Environment / Reviewers | 저장소 / 대상 / 제외한 파일 / 환경 / 리뷰어 |
+  | 9 files / none / host / terminal manager / left out / Run notes | 파일 9개 / 없음 / 호스트 / 터미널 매니저 / 제외 / 실행 중 있었던 일 |
+  | fix before merge / fix now or in a follow-up / optional | 머지 전 수정 / 지금 또는 후속 작업으로 수정 / 선택 |
+  | Found by / Failure scenario / Confirmed / Refuted part / Fix | 발견 / 실패 시나리오 / 확인 / 반박된 부분 / 수정 |
+  | Unverified findings / Reviewer comparison | 검증하지 못한 항목 / 리뷰어 비교 |
+  | Reviewer / Method | 리뷰어 / 방법 |
+  | Not checked and reports | 확인하지 않은 부분과 보고서 |
+  | Not checked / Reports / Cleanup | 확인하지 않은 부분 / 보고서 / 정리 |
+  | Refuted claims | 반박된 주장 |
+
+- **Empty parts**: leave out a severity group, `Unverified findings`,
+  `Refuted claims`, or a `Run notes` or `Refuted part` line that has nothing in
+  it, heading included. The counts line still shows every severity. Leave out
+  `Reviewer comparison` when fewer than two reviewers finished. Everything else
+  always appears, apart from the optional lines of a finding below.
+- **Findings**: Critical, High and Medium share one running number across the
+  groups. The user scans them to decide what to fix, so keep each one short and
+  write only what helps that decision:
+  - `Failure scenario`: one or two sentences when that explains it, numbered
+    short steps when the order of events matters.
+  - `Confirmed`: only when you reproduced it, or could confirm just part of it.
+    Having read the code path is what being in this section already means.
+  - The severity stands alone on its own line so the level reads at a glance.
+    Add the reason below it only when a reviewer's label differs or the scenario
+    does not make the level obvious.
+- **Low**: one or two sentences each, ending with the reviewer's label in
+  parentheses when yours differs.
+- **Confirmed only**: the groups and the counts hold confirmed findings only;
+  anything unverified, a Low one too, goes under `Unverified findings`. So does
+  a failure that shows only where you cannot run it, such as another OS, even
+  when the code reads that way.
+- **Refuted claims**: one about the same code or problem as a finding goes in
+  that finding's `Refuted part`, so each issue reaches one conclusion in one
+  place. The last section takes only those that match no finding.
+- **Reviewers**: name them by `<cli>`, adding the model when two share a CLI,
+  and your own finds `verification`. The comparison table has one row per
+  reviewer that finished, counting the confirmed findings it caught by your
+  rating, not its label. Keep to the columns shown: a column per finding grows
+  unreadable as findings pile up.
+- **Paths**: the file name, plus only as many parent folders as it takes to name
+  one file in the repo (`multi_review.py:131`, `setup-multi-review/SKILL.md:36-38`),
+  in backticks, not as links.
 
 ## 7. Clean up
 

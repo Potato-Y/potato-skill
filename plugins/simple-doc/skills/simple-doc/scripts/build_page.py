@@ -5,7 +5,8 @@ The fragment holds <section>/<h2>-<h4> structure and
 <script type="text/openui-lang"> blocks. This script adds heading ids, builds
 the table of contents, inlines the shared CSS and shell script, links the
 pinned OpenUI bundle and writes one self-contained .html file. With --offline
-the page carries the bundle itself, so it opens without a connection.
+the page carries the bundle itself, so it opens without a connection. The bundle
+is downloaded the first time and then kept in the user's cache directory.
 
 --extract gets the fragment back out of a built page, and --update rebuilds the
 page from the edited fragment with the settings it already has.
@@ -19,12 +20,15 @@ import datetime
 import gzip
 import hashlib
 import html
+import http.client
 import io
 import json
+import os
 import re
 import shutil
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -37,8 +41,8 @@ OPENUI_JS = (OPENUI_BASE + "openui-bundle.min.js",
              "sha384-YVAK1qg3zWvwq9Xeld3u4azPJKA9WNCwJ9Eh8h/jkoOpfTTHZlcEXQ5aKgnvX5gu")
 OPENUI_CSS = (OPENUI_BASE + "openui-styles.css",
               "sha384-yf4Z0I2dFT5fOYebCSGTJ5MqbAT7o21aaaJx/VyrSgyxaPKh/SSvR4IlGXFlu7J7")
-# The same two files for --offline, gzipped in assets/openui/. A version change replaces them too:
-# gzip -9n the new files and copy the package's LICENSE; --self-test compares them with the hashes above.
+# --offline downloads the same files (openui_file). A version change needs the URL, the two hashes, and the
+# package's LICENSE in assets/openui/ if it changed.
 OPENUI_VERSION = re.search(r"@([\d.]+)/", OPENUI_BASE).group(1)
 
 LABELS = {
@@ -353,15 +357,51 @@ def pager(nav, current, labels):
     return f'<nav class="sd-pager">{"".join(parts)}</nav>' if parts else ""
 
 
+def openui_file(url, integrity):
+    """The bytes of a pinned OpenUI file, from the user's cache or, the first time, from the web."""
+    def pinned(data):
+        return integrity == "sha384-" + base64.b64encode(hashlib.sha384(data).digest()).decode()
+
+    path = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache",
+                "simple-doc", f"openui-{OPENUI_VERSION}", url.rsplit("/", 1)[1])
+    with contextlib.suppress(OSError):
+        data = path.read_bytes()
+        if pinned(data):
+            return data
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            data = response.read()
+    except (OSError, http.client.HTTPException) as e:
+        raise BuildError(f"--offline needs {url} once, and the download failed: {e}. Build again with network access, "
+                         f"or save that file by hand, unchanged, as {path}") from e
+    if not pinned(data):
+        raise BuildError(f"the download of {url} does not match its pinned hash, so it was not used; a proxy may have "
+                         f"changed it. Saving the original file by hand as {path} also works")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=path.parent)
+        try:
+            with open(fd, "wb") as f:
+                f.write(data)
+            os.replace(tmp, path)
+        except BaseException:
+            os.unlink(tmp)
+            raise
+    except OSError as e:
+        print(f"warning: {path.name} was not cached, so the next --offline build downloads it again: {e}",
+              file=sys.stderr)
+    return data
+
+
 def openui_payload():
     """The script that hands assets/offline.js the bundled OpenUI files. It sits on a line of its own,
     so a reader can drop it: grep -v '^window.sdOpenUI=' page.html"""
-    def b64(name):
-        return base64.b64encode((ASSETS / "openui" / (name + ".gz")).read_bytes()).decode()
+    def b64(file):
+        return base64.b64encode(gzip.compress(openui_file(*file), 9, mtime=0)).decode()
 
     license_text = (ASSETS / "openui" / "LICENSE").read_text(encoding="utf-8").strip()
     return (f"/*! @openuidev/browser-bundle {OPENUI_VERSION}\n{license_text} */\n"
-            f'window.sdOpenUI={{css:"{b64("openui-styles.css")}",js:"{b64("openui-bundle.min.js")}"}};\n')
+            f'window.sdOpenUI={{css:"{b64(OPENUI_CSS)}",js:"{b64(OPENUI_JS)}"}};\n')
 
 
 def remote_files(body, blocks):
@@ -428,11 +468,12 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
     if offline:
         openui_css = f'<style id="sd-openui-css"{" data-allow-remote" if allow_remote else ""}></style>'
         openui_js, hint = "", labels["embedded"]
-        payload = f"<script>\n{openui_payload()}</script>"
         if layout == "multi":  # one copy for all files, in the asset folder of the first one
             shared = f"{Path(nav[0][0]).stem}-asset/openui-{OPENUI_VERSION}.js"
             hint = labels["shared"].format(file=shared)
             payload = f'<script src="{html.escape(shared)}"></script>'
+        else:
+            payload = f"<script>\n{openui_payload()}</script>"
         unpack = f'{payload}\n<script>\n{(ASSETS / "offline.js").read_text(encoding="utf-8")}\n</script>\n'
 
     page = f"""<!DOCTYPE html>
@@ -645,15 +686,16 @@ def main(argv=None):
         if settings.get("allow_remote") and not settings.get("offline"):
             ap.error("--allow-remote is only for --offline")
         page, stats = build(embed_images(src.read_text(encoding="utf-8"), src.parent), out_name=out.name, **settings)
+        bundle = openui_payload() if "shared_bundle" in stats else None
     except BuildError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
-    if "shared_bundle" in stats:
+    if bundle:
         shared = out.parent / stats["shared_bundle"]
         shared.parent.mkdir(exist_ok=True)
-        shared.write_text(openui_payload(), encoding="utf-8")
+        shared.write_text(bundle, encoding="utf-8")
     result = {"out": str(out.resolve()), "bytes": out.stat().st_size, "layout": settings["layout"], **stats}
     if not a.no_check:
         sys.dont_write_bytecode = True
@@ -664,6 +706,8 @@ def main(argv=None):
 
 
 def self_test():
+    from unittest import mock
+
     sample = """
 <section>
   <h2>개요</h2>
@@ -756,13 +800,40 @@ md = MarkDownRenderer("첫 줄
     else:
         raise AssertionError("tabs without data-tab must fail")
 
-    unpacked = {}
-    for name, (_, integrity) in (("openui-bundle.min.js", OPENUI_JS), ("openui-styles.css", OPENUI_CSS)):
-        unpacked[name] = gzip.decompress((ASSETS / "openui" / (name + ".gz")).read_bytes())
-        digest = base64.b64encode(hashlib.sha384(unpacked[name]).digest()).decode()
-        assert integrity == "sha384-" + digest, f"assets/openui/{name}.gz is not the pinned version"
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, XDG_CACHE_HOME=str(Path(tmp, "cache"))):
+        source, cached = Path(tmp, "x.js"), Path(tmp, "cache", "simple-doc", f"openui-{OPENUI_VERSION}", "x.js")
+        file = source.as_uri(), "sha384-" + base64.b64encode(hashlib.sha384(b"pinned").digest()).decode()
+
+        def refused():
+            try:
+                openui_file(*file)
+            except BuildError as e:
+                return str(e)
+            raise AssertionError("expected a BuildError")
+
+        build(sample, "doc", "T", "a.html")
+        assert not Path(tmp, "cache").exists(), "only --offline uses the cache"
+        source.write_bytes(b"changed")
+        assert "pinned hash" in refused() and not Path(tmp, "cache").exists(), "a wrong file must not stay"
+        source.write_bytes(b"pinned")
+        assert openui_file(*file) == cached.read_bytes() == b"pinned"
+        cached.write_bytes(b"pin")
+        assert openui_file(*file) == cached.read_bytes() == b"pinned", "a damaged cache file must be replaced"
+        assert list(cached.parent.iterdir()) == [cached], "temporary file left behind"
+        source.unlink()
+        assert openui_file(*file) == b"pinned", "a cached file needs no download"
+        cached.unlink()
+        err = refused()
+        assert file[0] in err and str(cached) in err, err
+
+        source.write_bytes(b"pinned")
+        os.environ["XDG_CACHE_HOME"] = str(source)  # a file, so no directory can be made in it
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            assert openui_file(*file) == b"pinned"
+        assert err.getvalue().count("\n") == 1 and "was not cached" in err.getvalue(), err.getvalue()
+
     icon = re.search(r'replace\("([^"]+)"', (ASSETS / "offline.js").read_text(encoding="utf-8")).group(1)
-    assert unpacked["openui-bundle.min.js"].count(icon.encode()) == 1, "offline.js no longer finds the icon address"
+    assert openui_file(*OPENUI_JS).count(icon.encode()) == 1, "offline.js no longer finds the icon address"
 
     page, stats = build(sample, "doc", "T", "a.html", offline=True)
     assert "cdn.jsdelivr.net" not in page and "window.sdOpenUI={css:" in page and "shared_bundle" not in stats, stats

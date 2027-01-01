@@ -35,7 +35,16 @@ python3 "$B" --offline --layout doc --title "Document title" --subtitle "One-lin
   `shared_bundle` (`index-asset/openui-<version>.js`). Without it no page
   shows its body, so never delete it when cleaning up unused assets. The one
   exception is an older version that no page loads any more.
-- The bundle ships with the skill. Building needs no connection either.
+- The first offline build on a computer downloads the bundle (about 3.6 MB)
+  from cdn.jsdelivr.net, checks it against a fixed hash and keeps it in
+  `~/.cache/simple-doc` (or under `$XDG_CACHE_HOME`). Later builds need no
+  connection until simple-doc moves to a newer OpenUI version.
+- `the download failed` means this computer, or the sandbox the command ran in,
+  cannot reach that address. If a sandbox blocks it, ask the user to allow the
+  download. Otherwise the two files, `openui-styles.css` and
+  `openui-bundle.min.js`, can be saved by hand: give the user the address and
+  the path from the message, which names one file at a time. Do not build an
+  online page instead without asking, because the reader may have no connection.
 
 ## Ask before anything that needs the web
 

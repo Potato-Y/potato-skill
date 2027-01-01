@@ -470,7 +470,7 @@ def self_test():
                         name, method, seen)
             finally:
                 browser.close()
-    if res["off-good"]["ok"] is not None:  # needs the browser, but not the network
+    if res["off-good"]["ok"] is not None:  # needs the browser; the network only filled the OpenUI cache
         assert res["off-good"]["ok"] is True, res["off-good"]
         assert res["off-multi"]["ok"] is True, res["off-multi"]
         for name, ok in (("off-image", True), ("not-agreed", False)):

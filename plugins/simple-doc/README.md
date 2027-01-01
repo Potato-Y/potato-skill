@@ -78,7 +78,8 @@ agy plugin install https://github.com/Potato-Y/potato-skill/tree/main/plugins/si
 - 자동 검사는 네트워크를 차단한 상태에서 실행하고, 오프라인에서 보이지 않는 요소를 `missing_offline`에 표시합니다.
 - 출처 목록의 사이트 아이콘은 지구본 아이콘으로 표시됩니다.
 - 2024년 이후 버전의 Chrome, Edge, Firefox, Safari에서 열 수 있습니다.
-- 번들은 플러그인에 포함되어 있으므로 문서를 만들 때도 CDN에 접속하지 않습니다.
+- 번들은 플러그인에 포함되어 있지 않습니다. 오프라인 문서를 처음 만들 때 CDN에서 약 3.6MB를 내려받아 무결성을 검증한 뒤 `~/.cache/simple-doc`(`XDG_CACHE_HOME`을 설정했다면 그 아래의 `simple-doc`)에 저장합니다. 이후에는 OpenUI 버전이 바뀔 때까지 인터넷 연결 없이 문서를 만들 수 있습니다.
+- CDN에 접속할 수 없는 PC에서는 다른 PC에서 `openui-styles.css`와 `openui-bundle.min.js`를 내려받아 저장하면 됩니다. 내려받을 주소와 저장할 경로는 오류 메시지에 파일별로 표시됩니다.
 
 ## simple-doc-fix 사용 방법
 

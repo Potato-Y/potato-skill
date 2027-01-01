@@ -89,6 +89,12 @@ a { color: var(--sd-accent); }
 .sd-subtitle { margin: 8px 0 0; color: var(--sd-muted); font-size: 1.05rem; }
 .sd-meta { margin: 12px 0 0; color: var(--sd-muted); font-size: .85rem; }
 
+/* loading notice: the page starts with it in place of the body, and it stays where scripts or the OpenUI
+   bundle cannot load. shell.js removes it once the body can render, which shows the body. */
+.sd-loading { padding: 24px; border: 1px solid var(--sd-border); border-radius: 12px; background: var(--sd-surface); }
+.sd-loading p { margin: 6px 0 0; color: var(--sd-muted); }
+.sd-main > .sd-loading ~ * { display: none; }
+
 /* headings that structure the document (and the table of contents). The build gives each an id;
    headings OpenUI renders inside a block (accordion titles, markdown ##) have none and keep OpenUI's style. */
 .sd-main h2[id], .sd-main h3[id], .sd-main h4[id] { scroll-margin-top: 24px; line-height: 1.35; letter-spacing: -.01em; }
@@ -154,9 +160,6 @@ a { color: var(--sd-accent); }
 .sd-content figure { margin: 0 0 20px; color: var(--sd-text); }
 .sd-content figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto; font-family: var(--sd-font); }
 .sd-content figcaption { margin-top: 8px; color: var(--sd-muted); font-size: .875rem; text-align: center; }
-.sd-offline { margin: 0 0 20px; padding: 12px 16px; border: 1px solid var(--sd-border); border-radius: 12px; background: var(--sd-surface); }
-.sd-offline p { margin: 0 0 8px; color: var(--sd-muted); font-size: .9rem; }
-.sd-offline pre { margin: 0; overflow-x: auto; white-space: pre-wrap; font: .85rem/1.6 var(--sd-mono); }
 
 /* table of contents */
 .sd-toc {
@@ -266,7 +269,7 @@ html:root[data-openui-theme="dark"] {
     box-shadow: 0 0 24px rgba(0, 0, 0, .15);
   }
   .sd-toc-open .sd-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .35); }
-  html:not(.sd-js) .sd-toc { position: static; width: auto; transform: none; box-shadow: none; border-right: 0; border-bottom: 1px solid var(--sd-border); }
+  html:not(.sd-js) .sd-toc { display: none; }
 }
 
 @media print {

@@ -257,5 +257,8 @@ Tell the user, briefly:
   the HTML; and any file you deleted from it,
 - the preset you chose, in one line, when it was not the default,
 - that the body loads the OpenUI library (about 900 KB, cached after the first
-  visit) from a CDN, so the reader needs an internet connection; offline, the
-  page still shows the outline and the raw text of each block.
+  visit) from a CDN, so the reader needs an internet connection,
+- that it has to be opened in a browser: the previews built into some apps do
+  not run scripts. There, and offline, the page shows a notice in place of the
+  body that tells the reader what to check. The build adds that notice, so never
+  write one in the fragment.

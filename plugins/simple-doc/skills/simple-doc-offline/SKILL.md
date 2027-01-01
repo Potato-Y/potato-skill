@@ -89,7 +89,8 @@ floods its context, and that `simple-doc` suits that reader better.
 Do not say that the page needs an internet connection. Say instead:
 
 - that it opens offline in Chrome, Edge, Firefox or Safari from 2024 or
-  later; a much older browser shows the outline and the raw text of each block,
+  later; a much older browser, or an app preview that does not run scripts,
+  shows a notice in place of the body that asks to open it in such a browser,
 - for `multi`, that the asset folder with the shared bundle has to be moved
   or sent together with the HTML files,
 - what does not show offline because the user chose to keep it on the web, and

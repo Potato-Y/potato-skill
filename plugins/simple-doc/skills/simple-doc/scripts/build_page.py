@@ -38,18 +38,24 @@ OPENUI_VERSION = re.search(r"@([\d.]+)/", OPENUI_BASE).group(1)
 LABELS = {
     "ko": {"toc": "목차", "skip": "본문으로 건너뛰기", "top": "맨 위로", "prev": "이전", "next": "다음",
            "files": "문서 목록", "theme": "다크/라이트 모드 전환", "hide": "목차 닫기",
-           "offline": "본문을 표시하려면 인터넷 연결이 필요합니다. 아래는 본문의 원본입니다.",
-           "embedded": "이 브라우저에서 본문을 표시하지 못했습니다. 최신 버전의 Chrome, Edge, Safari 또는 Firefox로 "
-                       "열어 주세요. 아래는 본문의 원본입니다.",
-           "shared": "본문을 표시하지 못했습니다. {file} 파일이 이 문서와 함께 있는지 확인하고, 최신 버전의 브라우저로 "
-                     "열어 주세요. 아래는 본문의 원본입니다."},
+           "loading": "본문을 불러오는 중입니다.",
+           "offline": "이 안내가 계속 보이면 네트워크 연결과 스크립트 실행이 가능한 환경인지 확인해 주세요. "
+                      "앱 안에서 열었다면 Chrome, Safari 등의 브라우저로 다시 열어 주세요.",
+           "embedded": "이 안내가 계속 보이면 스크립트 실행이 가능한 환경인지 확인해 주세요. 앱 안에서 열었거나 브라우저가 "
+                       "오래되었다면 최신 버전의 Chrome, Edge, Safari 또는 Firefox로 다시 열어 주세요.",
+           "shared": "이 안내가 계속 보이면 {file} 파일이 이 문서와 함께 있는지, 스크립트 실행이 가능한 환경인지 확인해 "
+                     "주세요. 앱 안에서 열었거나 브라우저가 오래되었다면 최신 버전의 Chrome, Edge, Safari 또는 Firefox로 "
+                     "다시 열어 주세요."},
     "en": {"toc": "Contents", "skip": "Skip to content", "top": "Back to top", "prev": "Previous", "next": "Next",
            "files": "Documents", "theme": "Switch dark/light mode", "hide": "Hide contents",
-           "offline": "The body needs an internet connection to display. Its source is shown below.",
-           "embedded": "This browser could not display the body. Open the page in a current version of Chrome, Edge, "
-                       "Safari or Firefox. Its source is shown below.",
-           "shared": "The body could not be displayed. Check that {file} is next to this page and that the browser "
-                     "is up to date. Its source is shown below."},
+           "loading": "Loading the document.",
+           "offline": "If this message stays, check that you are online and that scripts can run here. "
+                      "If you opened the page inside an app, open it in a browser such as Chrome or Safari.",
+           "embedded": "If this message stays, check that scripts can run here. If you opened the page inside an app, "
+                       "or the browser is old, open it in a current version of Chrome, Edge, Safari or Firefox.",
+           "shared": "If this message stays, check that {file} is next to this page and that scripts can run here. "
+                     "If you opened the page inside an app, or the browser is old, open it in a current version of "
+                     "Chrome, Edge, Safari or Firefox."},
 }
 
 SCRIPT_RE = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.S | re.I)
@@ -401,16 +407,18 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
     date = date or datetime.date.today().isoformat()
     sub = f'<p class="sd-subtitle">{html.escape(subtitle)}</p>' if subtitle else ""
 
-    openui_css = f'<link rel="stylesheet" href="{OPENUI_CSS[0]}" integrity="{OPENUI_CSS[1]}" crossorigin="anonymous">'
+    # media="print" until loaded: a stylesheet in use would keep the page blank while the CDN does not answer.
+    openui_css = (f'<link rel="stylesheet" href="{OPENUI_CSS[0]}" integrity="{OPENUI_CSS[1]}" crossorigin="anonymous" '
+                  """media="print" onload="this.media='all'">""")
     openui_js = f'<script defer src="{OPENUI_JS[0]}" integrity="{OPENUI_JS[1]}" crossorigin="anonymous"></script>\n'
-    unpack, fallback, shared = "", labels["offline"], None
+    unpack, hint, shared = "", labels["offline"], None
     if offline:
         openui_css = f'<style id="sd-openui-css"{" data-allow-remote" if allow_remote else ""}></style>'
-        openui_js, fallback = "", labels["embedded"]
+        openui_js, hint = "", labels["embedded"]
         payload = f"<script>\n{openui_payload()}</script>"
         if layout == "multi":  # one copy for all files, in the asset folder of the first one
             shared = f"{Path(nav[0][0]).stem}-asset/openui-{OPENUI_VERSION}.js"
-            fallback = labels["shared"].format(file=shared)
+            hint = labels["shared"].format(file=shared)
             payload = f'<script src="{html.escape(shared)}"></script>'
         unpack = f'{payload}\n<script>\n{(ASSETS / "offline.js").read_text(encoding="utf-8")}\n</script>\n'
 
@@ -427,14 +435,16 @@ def build(content, layout, title, out_name, subtitle="", lang="ko", date=None, n
 {css}
 </style>
 {openui_js}</head>
-<body class="sd-layout-{layout}" data-offline="{html.escape(fallback)}">
+<body class="sd-layout-{layout}">
 <a class="sd-skip" href="#sd-main">{labels['skip']}</a>
 <div class="sd-topbar"><button class="sd-menu" type="button" aria-controls="sd-toc" aria-expanded="false">&#9776; {labels['toc']}</button><span class="sd-topbar-title">{t}</span></div>
 <div class="sd-layout">
 <nav id="sd-toc" class="sd-toc" aria-label="{labels['toc']}"><div class="sd-toc-head"><a class="sd-toc-title" href="#top">{t}</a><button class="sd-theme" type="button" aria-label="{labels['theme']}" title="{labels['theme']}">{THEME_ICONS}</button><button class="sd-toc-hide" type="button" aria-controls="sd-toc" aria-label="{labels['hide']}" title="{labels['hide']}">{HIDE_ICON}</button></div>{build_toc(entries)}</nav>
 <main id="sd-main" class="sd-main">
 <header class="sd-header" id="top"><h1>{t}</h1>{sub}<p class="sd-meta">{html.escape(date)}</p></header>
-{nav_html}{tabbar}
+{nav_html}
+<div class="sd-loading"><strong>{labels['loading']}</strong><p>{html.escape(hint)}</p></div>
+{tabbar}
 <div class="sd-content">
 {body.strip()}
 </div>

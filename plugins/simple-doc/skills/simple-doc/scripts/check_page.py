@@ -224,13 +224,18 @@ class Browser:
             raise RuntimeError(r["exceptionDetails"].get("text", "evaluate failed"))
         return r["result"].get("value")
 
-    def open(self, path, width, theme=None, fragment=""):
-        """A new tab at the given width with the page loaded and rendered; returns its session id."""
+    def tab(self, width):
+        """A new blank tab at the given width; returns its session id."""
         target = self.send("Target.createTarget", url="about:blank")["targetId"]
         s = self.send("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
         for domain in ("Page", "Runtime", "Log"):
             self.send(f"{domain}.enable", s)
         self.resize(s, width)
+        return s
+
+    def open(self, path, width, theme=None, fragment=""):
+        """A new tab at the given width with the page loaded and rendered; returns its session id."""
+        s = self.tab(width)
         if theme:
             self.send("Emulation.setEmulatedMedia", s, features=[{"name": "prefers-color-scheme", "value": theme}])
         offline = OFFLINE_MARK in Path(path).read_text(encoding="utf-8")
@@ -438,9 +443,31 @@ def self_test():
                         s = browser.open(deep, width, fragment="#s26")
                         seen = browser.eval(s, """(() => {
                           const h = document.getElementById("s26"), r = h.getBoundingClientRect();
-                          return {top: r.top, shown: document.elementFromPoint(r.left + 4, r.top + 4) === h};
+                          return {top: r.top, shown: document.elementFromPoint(r.left + 4, r.top + 4) === h,
+                                  loading: !!document.querySelector(".sd-loading")};
                         })()""")
-                        assert seen["shown"] and seen["top"] < 140, (layout, width, seen)
+                        assert seen["shown"] and seen["top"] < 140 and not seen["loading"], (layout, width, seen)
+                # Where the body cannot load, the loading notice is painted in its place, without the headings.
+                no_scripts = ("Emulation.setScriptExecutionDisabled", {"value": True})
+                for name, (method, params) in (
+                    ("good.html", no_scripts),
+                    ("off-good/off-good.html", no_scripts),
+                    ("good.html", ("Network.setBlockedURLs", {"urls": ["https://*"]})),
+                    ("good.html", ("Fetch.enable", {"patterns": [{"urlPattern": "https://*"}]})),  # never answers
+                ):
+                    s = browser.tab(WIDTHS[0])
+                    browser.send("Network.enable", s)
+                    browser.send(method, s, **params)
+                    browser.send("Page.navigate", s, url=Path(tmp, name).as_uri())
+                    time.sleep(1)
+                    seen = browser.eval(s, """(() => {
+                      const r = document.querySelector(".sd-loading")?.getBoundingClientRect();
+                      const shown = e => e.checkVisibility({visibilityProperty: true});
+                      return {painted: performance.getEntriesByName("first-paint").length, top: r?.top, height: r?.height,
+                              headings: [...document.querySelectorAll("h2, .sd-toc li")].filter(shown).length};
+                    })()""")
+                    assert seen["painted"] and seen.get("height") and seen["top"] < 300 and not seen["headings"], (
+                        name, method, seen)
             finally:
                 browser.close()
     if res["off-good"]["ok"] is not None:  # needs the browser, but not the network
